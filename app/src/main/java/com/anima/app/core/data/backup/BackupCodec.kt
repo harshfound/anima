@@ -1,0 +1,202 @@
+package com.anima.app.core.data
+
+import com.anima.app.core.datastore.NavBarStyle
+import com.anima.app.core.datastore.UserPreferences
+import com.anima.app.core.model.AssOverrideMode
+import com.anima.app.core.model.AudioCategory
+import com.anima.app.core.model.SubtitleColorOption
+import com.anima.app.core.model.SubtitleFontOption
+import com.anima.app.core.model.SubtitleStyleConfig
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+object BackupCodec {
+    private val PrettyJson = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        encodeDefaults = true
+    }
+
+    fun encodeBackup(
+        history: List<WatchHistoryEntity>,
+        watchlist: List<WatchlistEntity>,
+        preferences: UserPreferences,
+        appVersion: String,
+        exportedAtEpochMs: Long = System.currentTimeMillis(),
+        json: Json = PrettyJson,
+    ): String {
+        val payload = AnimaBackupPayload(
+            schemaVersion = AnimaBackupPayload.CURRENT_SCHEMA_VERSION,
+            exportedAtEpochMs = exportedAtEpochMs,
+            appVersion = appVersion,
+            watchHistory = history.map { it.toBackupItem() },
+            watchlist = watchlist.map { it.toBackupItem() },
+            preferences = preferences.toBackupPreferences(),
+        )
+        return json.encodeToString(payload)
+    }
+
+    fun decodeAndValidate(
+        rawJson: String,
+        json: Json = PrettyJson,
+    ): Result<AnimaBackupPayload> {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty() || !trimmed.startsWith("{")) {
+            return Result.failure(IllegalArgumentException("Invalid backup file: expected JSON object"))
+        }
+        val parsed = runCatching {
+            json.decodeFromString<AnimaBackupPayload>(trimmed)
+        }.getOrElse { err ->
+            return Result.failure(IllegalArgumentException("Corrupted or unreadable backup JSON", err))
+        }
+        if (parsed.schemaVersion !in 1..AnimaBackupPayload.CURRENT_SCHEMA_VERSION) {
+            return Result.failure(
+                IllegalArgumentException("Unsupported backup schema version: ${parsed.schemaVersion}"),
+            )
+        }
+        val cleanedHistory = parsed.watchHistory.filter { it.primaryId.isNotBlank() && it.title.isNotBlank() }
+        val cleanedWatchlist = parsed.watchlist.filter { it.primaryId.isNotBlank() && it.title.isNotBlank() }
+        val cleanedRepos = parsed.preferences.customRepoUrls
+            .map { it.trim() }
+            .filter { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+            .distinct()
+
+        return Result.success(
+            parsed.copy(
+                watchHistory = cleanedHistory,
+                watchlist = cleanedWatchlist,
+                preferences = parsed.preferences.copy(
+                    subtitleFontSizeSp = parsed.preferences.subtitleFontSizeSp.coerceIn(10f, 36f),
+                    customRepoUrls = cleanedRepos,
+                ),
+            ),
+        )
+    }
+
+    fun WatchHistoryEntity.toBackupItem() = BackupWatchHistoryItem(
+        primaryId = primaryId,
+        anilistId = anilistId,
+        malId = malId,
+        kitsuId = kitsuId,
+        imdbId = imdbId,
+        title = title,
+        posterUrl = posterUrl,
+        episodeNumber = episodeNumber,
+        episodeTitle = episodeTitle,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        addonId = addonId,
+        category = category,
+        completed = completed,
+        updatedAtEpochMs = updatedAtEpochMs,
+    )
+
+    fun BackupWatchHistoryItem.toEntity() = WatchHistoryEntity(
+        primaryId = primaryId,
+        anilistId = anilistId,
+        malId = malId,
+        kitsuId = kitsuId,
+        imdbId = imdbId,
+        title = title,
+        posterUrl = posterUrl,
+        episodeNumber = episodeNumber.coerceAtLeast(1),
+        episodeTitle = episodeTitle,
+        positionMs = positionMs.coerceAtLeast(0L),
+        durationMs = durationMs.coerceAtLeast(0L),
+        addonId = addonId,
+        category = category,
+        completed = completed,
+        updatedAtEpochMs = updatedAtEpochMs,
+    )
+
+    fun WatchlistEntity.toBackupItem() = BackupWatchlistItem(
+        primaryId = primaryId,
+        anilistId = anilistId,
+        malId = malId,
+        kitsuId = kitsuId,
+        imdbId = imdbId,
+        title = title,
+        posterUrl = posterUrl,
+        bannerUrl = bannerUrl,
+        format = format,
+        totalEpisodes = totalEpisodes,
+        status = status,
+        episodesWatched = episodesWatched,
+        ratingScore = ratingScore,
+        updatedAtEpochMs = updatedAtEpochMs,
+    )
+
+    fun BackupWatchlistItem.toEntity() = WatchlistEntity(
+        primaryId = primaryId,
+        anilistId = anilistId,
+        malId = malId,
+        kitsuId = kitsuId,
+        imdbId = imdbId,
+        title = title,
+        posterUrl = posterUrl,
+        bannerUrl = bannerUrl,
+        format = format,
+        totalEpisodes = totalEpisodes,
+        status = status,
+        episodesWatched = episodesWatched.coerceAtLeast(0),
+        ratingScore = ratingScore,
+        updatedAtEpochMs = updatedAtEpochMs,
+    )
+
+    fun UserPreferences.toBackupPreferences() = BackupPreferences(
+        preferredCategory = preferredCategory.wireValue,
+        preferredQuality = preferredQuality,
+        preferredSubtitleLang = preferredSubtitleLang,
+        subtitleFontSizeSp = subtitleFontSizeSp,
+        subtitleFont = subtitleStyle.font.wireValue,
+        subtitleColor = subtitleStyle.color.wireValue,
+        subtitleOutlinePx = subtitleStyle.outlineWidthPx,
+        subtitleDropShadow = subtitleStyle.dropShadowEnabled,
+        subtitleBgOpacity = subtitleStyle.backgroundOpacity,
+        subtitleFontScale = subtitleStyle.fontScale,
+        subtitleBottomMarginDp = subtitleStyle.bottomMarginDp,
+        assOverrideMode = subtitleStyle.assOverrideMode.wireValue,
+        subtitlesOnDub = subtitleStyle.subtitlesOnDub,
+        autoSkipIntro = autoSkipIntro,
+        autoSkipOutro = autoSkipOutro,
+        autoPlayNext = autoPlayNext,
+        preferLibassSubtitles = preferLibassSubtitles,
+        showAdultContent = showAdultContent,
+        navBarStyle = navBarStyle.wireValue,
+        wifiOnlyDownloads = wifiOnlyDownloads,
+        tmdbApiKey = tmdbApiKey,
+        customRepoUrls = customRepoUrls,
+        disabledAddonIds = disabledAddonIds,
+        addonSettingsJson = addonSettingsJson,
+    )
+
+    fun BackupPreferences.toUserPreferences() = UserPreferences(
+        preferredCategory = AudioCategory.fromWire(preferredCategory),
+        preferredQuality = preferredQuality.trim().ifBlank { "1080p" },
+        preferredSubtitleLang = preferredSubtitleLang.trim().lowercase().ifBlank { "en" },
+        subtitleFontSizeSp = subtitleFontSizeSp.coerceIn(10f, 36f),
+        subtitleStyle = SubtitleStyleConfig(
+            font = SubtitleFontOption.fromWire(subtitleFont),
+            color = SubtitleColorOption.fromWire(subtitleColor),
+            outlineWidthPx = subtitleOutlinePx.coerceIn(0f, 4f),
+            dropShadowEnabled = subtitleDropShadow,
+            backgroundOpacity = subtitleBgOpacity.coerceIn(0f, 0.75f),
+            fontScale = subtitleFontScale.coerceIn(0.75f, 1.5f),
+            bottomMarginDp = subtitleBottomMarginDp.coerceIn(8, 64),
+            assOverrideMode = AssOverrideMode.fromWire(assOverrideMode),
+            subtitlesOnDub = subtitlesOnDub,
+        ),
+        autoSkipIntro = autoSkipIntro,
+        autoSkipOutro = autoSkipOutro,
+        autoPlayNext = autoPlayNext,
+        preferLibassSubtitles = preferLibassSubtitles,
+        showAdultContent = showAdultContent,
+        navBarStyle = NavBarStyle.fromWire(navBarStyle),
+        wifiOnlyDownloads = wifiOnlyDownloads,
+        tmdbApiKey = tmdbApiKey,
+        customRepoUrls = customRepoUrls,
+        disabledAddonIds = disabledAddonIds,
+        addonSettingsJson = addonSettingsJson,
+    )
+}

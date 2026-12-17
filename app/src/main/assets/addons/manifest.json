@@ -1,0 +1,447 @@
+{
+  "schemaVersion": 1,
+  "minHostApi": 1,
+  "version": "1.2.0",
+  "generatedBy": "anima-sdk@1.2.0",
+  "resourceIndex": {
+    "catalog": [
+      "anilist",
+      "kitsu"
+    ],
+    "meta": [
+      "anilist",
+      "kitsu"
+    ],
+    "episodes": [
+      "anizip",
+      "kitsu",
+      "animefiller"
+    ],
+    "mappings": [
+      "anizip"
+    ],
+    "schedule": [
+      "anilist"
+    ],
+    "streams": [],
+    "subtitles": [
+      "opensubtitles"
+    ],
+    "skip": [
+      "aniskip"
+    ]
+  },
+  "addons": [
+    {
+      "id": "anilist",
+      "name": "AniList",
+      "description": "Trending, seasonal, and top-rated anime catalogs with detailed info, genres, and multi-page 14-day airing schedules.",
+      "version": "1.2.0",
+      "author": "Anima",
+      "homepage": "https://anilist.co",
+      "logoPath": "assets/logos/anilist.png",
+      "resources": [
+        "catalog",
+        "meta",
+        "schedule"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:"
+      ],
+      "mirrorServices": [
+        "anilist"
+      ],
+      "transport": "https",
+      "priority": 10,
+      "defaultTimeoutBudgetMs": 9000,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "686f3cfa4c62c7dad9b639328afe5d6e079c1831ba7dc6f607123562d5d6a7e1",
+      "sizeBytes": 25251,
+      "bundlePath": "dist/anilist.mjs",
+      "url": "",
+      "mirrors": [],
+      "hasSettings": true,
+      "supportsBatchCatalog": true,
+      "catalogs": [
+        {
+          "id": "trending",
+          "title": "Trending Now",
+          "kind": "trending",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "genre",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "seasonal",
+          "title": "Popular This Season",
+          "kind": "seasonal",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "season",
+            "year",
+            "format",
+            "genre",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "top_rated",
+          "title": "Top Rated All-Time",
+          "kind": "top_rated",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "genre",
+            "year",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "popular",
+          "title": "Most Popular",
+          "kind": "popular",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "genre",
+            "year",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "upcoming",
+          "title": "Upcoming Next Season",
+          "kind": "upcoming",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "season",
+            "year",
+            "format",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "movies",
+          "title": "Top Anime Movies",
+          "kind": "movies",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "genre",
+            "year",
+            "sort",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "search",
+          "title": "Search & Filter",
+          "kind": "search",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "query",
+            "season",
+            "year",
+            "format",
+            "status",
+            "genre",
+            "genres",
+            "sort",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        }
+      ],
+      "isCore": true,
+      "isRemovable": false
+    },
+    {
+      "id": "anizip",
+      "name": "AniZip",
+      "description": "Complete episode guides with titles, thumbnails, and air dates\u2014plus automatic matching across anime databases.",
+      "version": "1.1.1",
+      "author": "Anima",
+      "homepage": "https://api.ani.zip",
+      "logoPath": "assets/logos/anizip.png",
+      "resources": [
+        "mappings",
+        "episodes"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:",
+        "kitsu:",
+        "tmdb:",
+        "tvdb:",
+        "imdb:",
+        "anidb:"
+      ],
+      "mirrorServices": [
+        "anizip",
+        "arm"
+      ],
+      "transport": "https",
+      "priority": 12,
+      "defaultTimeoutBudgetMs": 9000,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "1a89b9a9ba1f0109a9ab67023e75e915cfc5107e21f3b5354bfb38cc736c8f86",
+      "sizeBytes": 18821,
+      "bundlePath": "dist/anizip.mjs",
+      "url": "",
+      "mirrors": [],
+      "hasSettings": true,
+      "supportsBatchCatalog": false,
+      "isCore": true,
+      "isRemovable": false
+    },
+    {
+      "id": "aniskip",
+      "name": "AniSkip",
+      "description": "Community-timed Skip Intro, Outro, and Recap markers so you can jump straight into the episode.",
+      "version": "1.1.0",
+      "author": "Anima",
+      "homepage": "https://aniskip.com",
+      "logoPath": "assets/logos/aniskip.png",
+      "resources": [
+        "skip"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:",
+        "kitsu:",
+        "imdb:",
+        "tvdb:",
+        "tmdb:"
+      ],
+      "mirrorServices": [
+        "aniskip",
+        "introdb"
+      ],
+      "transport": "https",
+      "priority": 14,
+      "defaultTimeoutBudgetMs": 4500,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "c44dcf9745e7c6159b449df18cace2bc2a9c90538ca70512ef840630778e60fa",
+      "sizeBytes": 9853,
+      "bundlePath": "dist/aniskip.mjs",
+      "url": "",
+      "mirrors": [],
+      "hasSettings": true,
+      "supportsBatchCatalog": false,
+      "isCore": true,
+      "isRemovable": false
+    },
+    {
+      "id": "kitsu",
+      "name": "Kitsu",
+      "description": "Alternative anime catalog with episode guides, synopses, and discovery lists for browsing beyond AniList.",
+      "version": "1.1.0",
+      "author": "Anima",
+      "homepage": "https://kitsu.app",
+      "logoPath": "assets/logos/kitsu.png",
+      "resources": [
+        "catalog",
+        "meta",
+        "episodes"
+      ],
+      "idPrefixes": [
+        "kitsu:"
+      ],
+      "mirrorServices": [
+        "kitsu"
+      ],
+      "transport": "https",
+      "priority": 20,
+      "defaultTimeoutBudgetMs": 9000,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "8442c63e42d6582c3890d7d8478d70a54203edcf63c0b1d892613768058ac42d",
+      "sizeBytes": 15107,
+      "bundlePath": "dist/kitsu.mjs",
+      "url": "",
+      "mirrors": [],
+      "hasSettings": true,
+      "supportsBatchCatalog": false,
+      "catalogs": [
+        {
+          "id": "trending",
+          "title": "Kitsu Trending",
+          "kind": "trending",
+          "supportsPagination": false,
+          "defaultPageSize": 20
+        },
+        {
+          "id": "popular",
+          "title": "Kitsu Most Popular",
+          "kind": "popular",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "status",
+            "year",
+            "season",
+            "genre"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "top_rated",
+          "title": "Kitsu Highest Rated",
+          "kind": "top_rated",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "status",
+            "year",
+            "genre"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "search",
+          "title": "Kitsu Search",
+          "kind": "search",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "query",
+            "format",
+            "status",
+            "year",
+            "season",
+            "genre",
+            "sort"
+          ],
+          "defaultPageSize": 20
+        }
+      ],
+      "isCore": true,
+      "isRemovable": false
+    },
+    {
+      "id": "opensubtitles",
+      "name": "OpenSubtitles",
+      "description": "Extra community subtitles in dozens of languages whenever a stream is missing your preferred language.",
+      "version": "1.1.0",
+      "author": "Anima",
+      "homepage": "https://opensubtitles-v3.strem.io",
+      "logoPath": "assets/logos/opensubtitles.png",
+      "resources": [
+        "subtitles"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:",
+        "kitsu:",
+        "imdb:",
+        "tmdb:",
+        "tvdb:"
+      ],
+      "mirrorServices": [
+        "opensubtitles"
+      ],
+      "transport": "https",
+      "priority": 25,
+      "defaultTimeoutBudgetMs": 5500,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "es",
+        "fr",
+        "de",
+        "pt",
+        "it",
+        "ar",
+        "ru",
+        "id",
+        "tr",
+        "pl",
+        "zh",
+        "ko",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "4cac93b23103a239e11e1e6b976f6cfe281045fde3c82f4634087dd6c4ce9ab7",
+      "sizeBytes": 11858,
+      "bundlePath": "dist/opensubtitles.mjs",
+      "url": "",
+      "mirrors": [],
+      "hasSettings": true,
+      "supportsBatchCatalog": false,
+      "isCore": true,
+      "isRemovable": false
+    },
+    {
+      "id": "animefiller",
+      "name": "AnimeFiller",
+      "description": "Tags canon, mixed, filler, and recap episodes on long-running anime so you know what is safe to skip.",
+      "version": "1.1.0",
+      "author": "Anima",
+      "homepage": "https://www.animefillerlist.com",
+      "logoPath": "assets/logos/animefiller.png",
+      "resources": [
+        "episodes"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:",
+        "kitsu:",
+        "animeplanet:"
+      ],
+      "mirrorServices": [
+        "animefiller",
+        "animefillerlist"
+      ],
+      "transport": "https",
+      "priority": 30,
+      "defaultTimeoutBudgetMs": 4500,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en"
+      ],
+      "apiVersion": 1,
+      "sha256": "1d45d526fe50e4e40ab056700c1474fba40a1369142139380e3820c85916db10",
+      "sizeBytes": 9417,
+      "bundlePath": "dist/animefiller.mjs",
+      "url": "",
+      "mirrors": [],
+      "hasSettings": true,
+      "supportsBatchCatalog": false,
+      "isCore": true,
+      "isRemovable": false
+    }
+  ]
+}

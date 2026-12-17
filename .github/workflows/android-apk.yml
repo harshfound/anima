@@ -1,0 +1,206 @@
+name: Build Signed arm64-v8a APK
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Test, Lint & Build Signed arm64-v8a APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name "sdkmanager" | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager not found under $SDK_ROOT/cmdline-tools"
+            exit 1
+          fi
+          { yes || true; } | "$SDKMANAGER" --licenses > /dev/null
+          test -f "$SDK_ROOT/licenses/android-sdk-license"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests & Android Lint
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: ./gradlew testDebugUnitTest lintDebug --no-daemon
+
+      - name: Prepare APK signing keystore
+        id: signing
+        if: github.event_name != 'pull_request'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${{ runner.temp }}/release.keystore"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is set, so ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS secrets are also required."
+              exit 1
+            fi
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_FILE"
+            echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "SIGNING_STORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "mode=release-secret" >> "$GITHUB_OUTPUT"
+          elif [ -f "debug.keystore.base64" ]; then
+            tr -d '\n\r ' < debug.keystore.base64 | base64 --decode > "$KEYSTORE_FILE"
+            echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "SIGNING_STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "mode=repo-debug-keystore" >> "$GITHUB_OUTPUT"
+          else
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -alias "anima-ci" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "anima-ci-signing" \
+              -keypass "anima-ci-signing" \
+              -dname "CN=Anima CI, OU=Mobile, O=Anima, L=Unknown, ST=Unknown, C=US"
+            echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "SIGNING_STORE_PASSWORD=anima-ci-signing" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=anima-ci" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=anima-ci-signing" >> "$GITHUB_ENV"
+            echo "mode=ephemeral-ci-keystore" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; signed with an ephemeral CI keystore. Add release keystore secrets for consistent over-the-air app updates."
+          fi
+
+      - name: Build signed arm64-v8a Release APK
+        if: github.event_name != 'pull_request'
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify arm64-v8a ABI and APK signature
+        id: package
+        if: github.event_name != 'pull_request'
+        run: |
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Expected signed APK not found at $APK_PATH"
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+
+          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          OUT_NAME="Anima-v${VERSION_NAME:-0.6.1}-arm64-v8a-signed.apk"
+          mkdir -p dist
+          cp "$APK_PATH" "dist/$OUT_NAME"
+          sha256sum "dist/$OUT_NAME" > "dist/$OUT_NAME.sha256"
+
+          echo "apk_path=dist/$OUT_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha_path=dist/$OUT_NAME.sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$OUT_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME:-0.6.1}" >> "$GITHUB_OUTPUT"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name "apksigner" | sort -V | tail -n 1 || true)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $SDK_ROOT/build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "dist/$OUT_NAME"
+
+          NON_ARM64=$(unzip -l "dist/$OUT_NAME" | awk '{print $NF}' | grep '^lib/' | grep -v '^lib/arm64-v8a/' || true)
+          if [ -n "$NON_ARM64" ]; then
+            echo "::error::Unexpected non-arm64-v8a native libraries found: $NON_ARM64"
+            exit 1
+          fi
+
+          ARM64_COUNT=$(unzip -l "dist/$OUT_NAME" | grep -c 'lib/arm64-v8a/' || true)
+          APK_SIZE=$(du -h "dist/$OUT_NAME" | cut -f1)
+          APK_SHA=$(cut -d' ' -f1 "dist/$OUT_NAME.sha256")
+          echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha=$APK_SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Signed arm64-v8a Release APK"
+            echo "- **File**: \`$OUT_NAME\` ($APK_SIZE)"
+            echo "- **Signing mode**: \`${{ steps.signing.outputs.mode }}\`"
+            echo "- **arm64-v8a native libs**: $ARM64_COUNT entries (zero non-arm64 ABIs)"
+            echo "- **SHA-256**: \`$APK_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed APK artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.apk_name }}
+          path: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.sha_path }}
+          retention-days: 30
+
+      - name: Update latest tag on main push
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest HEAD
+          git push -f origin refs/tags/latest
+
+      - name: Publish rolling latest GitHub Release
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Anima v${{ steps.package.outputs.version_name }} (Latest arm64-v8a)
+          body: |
+            Signed `arm64-v8a` release build from `${{ github.ref_name }}` (`${{ github.sha }}`).
+
+            - **Signing mode**: `${{ steps.signing.outputs.mode }}`
+            - **Size**: ${{ steps.package.outputs.apk_size }}
+            - **SHA-256**: `${{ steps.package.outputs.apk_sha }}`
+          make_latest: 'true'
+          files: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.sha_path }}
+
+      - name: Publish GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.sha_path }}
+          make_latest: 'true'
+          generate_release_notes: true

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-14",
+  "ttlSeconds": 3600,
+  "services": {
+    "anilist": {
+      "primary": "https://graphql.anilist.co",
+      "fallbacks": [],
+      "notes": "AniList GraphQL API"
+    },
+    "kitsu": {
+      "primary": "https://kitsu.io/api/edge",
+      "fallbacks": [
+        "https://kitsu.app/api/edge"
+      ],
+      "notes": "Kitsu JSON:API"
+    },
+    "anizip": {
+      "primary": "https://api.ani.zip",
+      "fallbacks": [],
+      "notes": "AniZip cross-ID & TVDB episode mapping API"
+    },
+    "arm": {
+      "primary": "https://arm.haglund.dev",
+      "fallbacks": [],
+      "notes": "ARM v2 cross-ID reconciliation failover for AniZip"
+    },
+    "aniskip": {
+      "primary": "https://api.aniskip.com",
+      "fallbacks": [],
+      "notes": "AniSkip v2 intro/outro/recap timestamps"
+    },
+    "introdb": {
+      "primary": "https://api.introdb.app",
+      "fallbacks": [],
+      "notes": "IntroDB IMDb intro-skip fallback for AniSkip"
+    },
+    "opensubtitles": {
+      "primary": "https://opensubtitles-v3.strem.io",
+      "fallbacks": [],
+      "notes": "OpenSubtitles v3 keyless Stremio external subtitle API"
+    }
+  }
+}

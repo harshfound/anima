@@ -1,0 +1,19 @@
+{
+  "id": "opensubtitles",
+  "name": "OpenSubtitles",
+  "description": "Extra community subtitles in dozens of languages whenever a stream is missing your preferred language.",
+  "version": "1.1.0",
+  "author": "Anima",
+  "homepage": "https://opensubtitles-v3.strem.io",
+  "logoPath": "assets/logos/opensubtitles.png",
+  "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/opensubtitles.png",
+  "resources": ["subtitles"],
+  "idPrefixes": ["anilist:", "mal:", "kitsu:", "imdb:", "tmdb:", "tvdb:"],
+  "mirrorServices": ["opensubtitles"],
+  "transport": "https",
+  "priority": 25,
+  "defaultTimeoutBudgetMs": 5500,
+  "enabled": true,
+  "healthTier": "verified",
+  "languages": ["en", "es", "fr", "de", "pt", "it", "ar", "ru", "id", "tr", "pl", "zh", "ko", "ja"]
+}

@@ -1,0 +1,431 @@
+{
+  "schemaVersion": 1,
+  "minHostApi": 1,
+  "version": "1.2.0",
+  "generatedBy": "anima-sdk@1.2.0",
+  "repository": {
+    "slug": "rawsilex/anima-sdk",
+    "branch": "main"
+  },
+  "mirrorsUrl": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/mirrors.json",
+  "resourceIndex": {
+    "catalog": [
+      "anilist",
+      "kitsu"
+    ],
+    "meta": [
+      "anilist",
+      "kitsu"
+    ],
+    "episodes": [
+      "anizip",
+      "kitsu"
+    ],
+    "mappings": [
+      "anizip"
+    ],
+    "schedule": [
+      "anilist"
+    ],
+    "streams": [],
+    "subtitles": [
+      "opensubtitles"
+    ],
+    "skip": [
+      "aniskip"
+    ]
+  },
+  "addons": [
+    {
+      "id": "anilist",
+      "name": "AniList",
+      "description": "Trending, seasonal, and top-rated anime catalogs with detailed info, genres, and multi-page 14-day airing schedules.",
+      "version": "1.2.0",
+      "author": "Anima",
+      "homepage": "https://anilist.co",
+      "logoPath": "assets/logos/anilist.png",
+      "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/anilist.png",
+      "resources": [
+        "catalog",
+        "meta",
+        "schedule"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:"
+      ],
+      "mirrorServices": [
+        "anilist"
+      ],
+      "transport": "https",
+      "priority": 10,
+      "defaultTimeoutBudgetMs": 9000,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "686f3cfa4c62c7dad9b639328afe5d6e079c1831ba7dc6f607123562d5d6a7e1",
+      "sizeBytes": 25251,
+      "bundlePath": "dist/anilist.mjs",
+      "url": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/dist/anilist.mjs",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/dist/anilist.mjs"
+      ],
+      "logoMirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/assets/logos/anilist.png"
+      ],
+      "hasSettings": true,
+      "supportsBatchCatalog": true,
+      "catalogs": [
+        {
+          "id": "trending",
+          "title": "Trending Now",
+          "kind": "trending",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "genre",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "seasonal",
+          "title": "Popular This Season",
+          "kind": "seasonal",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "season",
+            "year",
+            "format",
+            "genre",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "top_rated",
+          "title": "Top Rated All-Time",
+          "kind": "top_rated",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "genre",
+            "year",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "popular",
+          "title": "Most Popular",
+          "kind": "popular",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "genre",
+            "year",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "upcoming",
+          "title": "Upcoming Next Season",
+          "kind": "upcoming",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "season",
+            "year",
+            "format",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "movies",
+          "title": "Top Anime Movies",
+          "kind": "movies",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "genre",
+            "year",
+            "sort",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "search",
+          "title": "Search & Filter",
+          "kind": "search",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "query",
+            "season",
+            "year",
+            "format",
+            "status",
+            "genre",
+            "genres",
+            "sort",
+            "sfw"
+          ],
+          "defaultPageSize": 20
+        }
+      ]
+    },
+    {
+      "id": "anizip",
+      "name": "AniZip",
+      "description": "Complete episode guides with titles, thumbnails, and air dates—plus automatic matching across anime databases.",
+      "version": "1.1.1",
+      "author": "Anima",
+      "homepage": "https://api.ani.zip",
+      "logoPath": "assets/logos/anizip.png",
+      "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/anizip.png",
+      "resources": [
+        "mappings",
+        "episodes"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:",
+        "kitsu:",
+        "tmdb:",
+        "tvdb:",
+        "imdb:",
+        "anidb:"
+      ],
+      "mirrorServices": [
+        "anizip",
+        "arm"
+      ],
+      "transport": "https",
+      "priority": 12,
+      "defaultTimeoutBudgetMs": 9000,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "32dd6ae81b4386bb1933a3edb427bf6dbe62fa66c0e07de8d78a27cc310040a5",
+      "sizeBytes": 18828,
+      "bundlePath": "dist/anizip.mjs",
+      "url": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/dist/anizip.mjs",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/dist/anizip.mjs"
+      ],
+      "logoMirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/assets/logos/anizip.png"
+      ],
+      "hasSettings": true,
+      "supportsBatchCatalog": false
+    },
+    {
+      "id": "aniskip",
+      "name": "AniSkip",
+      "description": "Community-timed Skip Intro, Outro, and Recap markers so you can jump straight into the episode.",
+      "version": "1.1.0",
+      "author": "Anima",
+      "homepage": "https://aniskip.com",
+      "logoPath": "assets/logos/aniskip.png",
+      "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/aniskip.png",
+      "resources": [
+        "skip"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:",
+        "kitsu:",
+        "imdb:",
+        "tvdb:",
+        "tmdb:"
+      ],
+      "mirrorServices": [
+        "aniskip",
+        "introdb"
+      ],
+      "transport": "https",
+      "priority": 14,
+      "defaultTimeoutBudgetMs": 4500,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "cb44949afecdedf80456bc143cd745325f938e2239442c99c7235d2d1c3791b9",
+      "sizeBytes": 9857,
+      "bundlePath": "dist/aniskip.mjs",
+      "url": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/dist/aniskip.mjs",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/dist/aniskip.mjs"
+      ],
+      "logoMirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/assets/logos/aniskip.png"
+      ],
+      "hasSettings": true,
+      "supportsBatchCatalog": false
+    },
+    {
+      "id": "kitsu",
+      "name": "Kitsu",
+      "description": "Alternative anime catalog with episode guides, synopses, and discovery lists for browsing beyond AniList.",
+      "version": "1.1.0",
+      "author": "Anima",
+      "homepage": "https://kitsu.app",
+      "logoPath": "assets/logos/kitsu.png",
+      "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/kitsu.png",
+      "resources": [
+        "catalog",
+        "meta",
+        "episodes"
+      ],
+      "idPrefixes": [
+        "kitsu:"
+      ],
+      "mirrorServices": [
+        "kitsu"
+      ],
+      "transport": "https",
+      "priority": 20,
+      "defaultTimeoutBudgetMs": 6000,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "8607e2c880429c99f88d5ff1e5165b2a6cb8c8c212a2c82a4c50c2d9b89f3506",
+      "sizeBytes": 15111,
+      "bundlePath": "dist/kitsu.mjs",
+      "url": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/dist/kitsu.mjs",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/dist/kitsu.mjs"
+      ],
+      "logoMirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/assets/logos/kitsu.png"
+      ],
+      "hasSettings": true,
+      "supportsBatchCatalog": false,
+      "catalogs": [
+        {
+          "id": "trending",
+          "title": "Kitsu Trending",
+          "kind": "trending",
+          "supportsPagination": false,
+          "defaultPageSize": 20
+        },
+        {
+          "id": "popular",
+          "title": "Kitsu Most Popular",
+          "kind": "popular",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "status",
+            "year",
+            "season",
+            "genre"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "top_rated",
+          "title": "Kitsu Highest Rated",
+          "kind": "top_rated",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "format",
+            "status",
+            "year",
+            "genre"
+          ],
+          "defaultPageSize": 20
+        },
+        {
+          "id": "search",
+          "title": "Kitsu Search",
+          "kind": "search",
+          "supportsPagination": true,
+          "supportedFacets": [
+            "query",
+            "format",
+            "status",
+            "year",
+            "season",
+            "genre",
+            "sort"
+          ],
+          "defaultPageSize": 20
+        }
+      ]
+    },
+    {
+      "id": "opensubtitles",
+      "name": "OpenSubtitles",
+      "description": "Extra community subtitles in dozens of languages whenever a stream is missing your preferred language.",
+      "version": "1.1.0",
+      "author": "Anima",
+      "homepage": "https://opensubtitles-v3.strem.io",
+      "logoPath": "assets/logos/opensubtitles.png",
+      "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/opensubtitles.png",
+      "resources": [
+        "subtitles"
+      ],
+      "idPrefixes": [
+        "anilist:",
+        "mal:",
+        "kitsu:",
+        "imdb:",
+        "tmdb:",
+        "tvdb:"
+      ],
+      "mirrorServices": [
+        "opensubtitles"
+      ],
+      "transport": "https",
+      "priority": 25,
+      "defaultTimeoutBudgetMs": 5500,
+      "enabled": true,
+      "healthTier": "verified",
+      "languages": [
+        "en",
+        "es",
+        "fr",
+        "de",
+        "pt",
+        "it",
+        "ar",
+        "ru",
+        "id",
+        "tr",
+        "pl",
+        "zh",
+        "ko",
+        "ja"
+      ],
+      "apiVersion": 1,
+      "sha256": "9e23f8eaa416416f28b0757455c1338fbc3e65bf1fe4af62974424d345442e85",
+      "sizeBytes": 11864,
+      "bundlePath": "dist/opensubtitles.mjs",
+      "url": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/dist/opensubtitles.mjs",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/dist/opensubtitles.mjs"
+      ],
+      "logoMirrors": [
+        "https://cdn.jsdelivr.net/gh/rawsilex/anima-sdk@main/assets/logos/opensubtitles.png"
+      ],
+      "hasSettings": true,
+      "supportsBatchCatalog": false
+    }
+  ]
+}

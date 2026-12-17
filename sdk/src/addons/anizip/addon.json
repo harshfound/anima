@@ -1,0 +1,19 @@
+{
+  "id": "anizip",
+  "name": "AniZip",
+  "description": "Complete episode guides with titles, thumbnails, and air dates—plus automatic matching across anime databases.",
+  "version": "1.1.1",
+  "author": "Anima",
+  "homepage": "https://api.ani.zip",
+  "logoPath": "assets/logos/anizip.png",
+  "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/anizip.png",
+  "resources": ["mappings", "episodes"],
+  "idPrefixes": ["anilist:", "mal:", "kitsu:", "tmdb:", "tvdb:", "imdb:", "anidb:"],
+  "mirrorServices": ["anizip", "arm"],
+  "transport": "https",
+  "priority": 12,
+  "defaultTimeoutBudgetMs": 9000,
+  "enabled": true,
+  "healthTier": "verified",
+  "languages": ["en", "ja"]
+}

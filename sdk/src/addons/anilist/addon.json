@@ -1,0 +1,19 @@
+{
+  "id": "anilist",
+  "name": "AniList",
+  "description": "Trending, seasonal, and top-rated anime catalogs with detailed info, genres, and multi-page 14-day airing schedules.",
+  "version": "1.2.0",
+  "author": "Anima",
+  "homepage": "https://anilist.co",
+  "logoPath": "assets/logos/anilist.png",
+  "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/anilist.png",
+  "resources": ["catalog", "meta", "schedule"],
+  "idPrefixes": ["anilist:", "mal:"],
+  "mirrorServices": ["anilist"],
+  "transport": "https",
+  "priority": 10,
+  "defaultTimeoutBudgetMs": 9000,
+  "enabled": true,
+  "healthTier": "verified",
+  "languages": ["en", "ja"]
+}

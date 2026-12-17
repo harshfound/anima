@@ -1,0 +1,19 @@
+{
+  "id": "aniskip",
+  "name": "AniSkip",
+  "description": "Community-timed Skip Intro, Outro, and Recap markers so you can jump straight into the episode.",
+  "version": "1.1.0",
+  "author": "Anima",
+  "homepage": "https://aniskip.com",
+  "logoPath": "assets/logos/aniskip.png",
+  "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/aniskip.png",
+  "resources": ["skip"],
+  "idPrefixes": ["anilist:", "mal:", "kitsu:", "imdb:", "tvdb:", "tmdb:"],
+  "mirrorServices": ["aniskip", "introdb"],
+  "transport": "https",
+  "priority": 14,
+  "defaultTimeoutBudgetMs": 4500,
+  "enabled": true,
+  "healthTier": "verified",
+  "languages": ["en", "ja"]
+}

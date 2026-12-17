@@ -1,0 +1,19 @@
+{
+  "id": "kitsu",
+  "name": "Kitsu",
+  "description": "Alternative anime catalog with episode guides, synopses, and discovery lists for browsing beyond AniList.",
+  "version": "1.1.0",
+  "author": "Anima",
+  "homepage": "https://kitsu.app",
+  "logoPath": "assets/logos/kitsu.png",
+  "logo": "https://raw.githubusercontent.com/rawsilex/anima-sdk/main/assets/logos/kitsu.png",
+  "resources": ["catalog", "meta", "episodes"],
+  "idPrefixes": ["kitsu:"],
+  "mirrorServices": ["kitsu"],
+  "transport": "https",
+  "priority": 20,
+  "defaultTimeoutBudgetMs": 6000,
+  "enabled": true,
+  "healthTier": "verified",
+  "languages": ["en", "ja"]
+}

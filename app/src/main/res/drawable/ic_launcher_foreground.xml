@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner graphite ring -->
+    <path
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#22FFFFFF" />
+
+    <!-- Architectural Anima 'A' left & right blades -->
+    <path android:pathData="M54,29 L33.5,76 L42.5,76 L54,48.5 L65.5,76 L74.5,76 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="76"
+                android:startX="54"
+                android:startY="29"
+                android:type="linear">
+                <item
+                    android:color="#FFF8FAFC"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFD0D6E0"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Precision cinema play prism nested in the apex -->
+    <path
+        android:fillColor="#FF9AA3B2"
+        android:pathData="M49.5,58.5 L60.5,64.8 L49.5,71.1 Z" />
+</vector>

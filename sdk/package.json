@@ -1,0 +1,29 @@
+{
+  "name": "anima-sdk",
+  "version": "1.2.0",
+  "description": "Anima — Composable, QuickJS-native anime addon platform for discovery, metadata, cross-ID reconciliation, subtitles, skip markers, and progressive streaming",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node runtime/build.mjs",
+    "cli": "node runtime/cli.mjs",
+    "dev": "node runtime/server.mjs",
+    "doctor": "node runtime/cli.mjs doctor",
+    "lint": "tsc --noEmit",
+    "start": "node runtime/server.mjs",
+    "test": "node --test tests/unit.test.mjs tests/sandbox.test.mjs tests/compose.test.mjs",
+    "test:live": "LIVE_TESTS=1 node --test tests/live.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run typecheck && npm run build && npm test && npm run doctor"
+  },
+  "devDependencies": {
+    "cheerio": "^1.0.0",
+    "esbuild": "^0.25.0",
+    "javascript-obfuscator": "^5.12.1",
+    "quickjs-emscripten": "^0.32.0",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
