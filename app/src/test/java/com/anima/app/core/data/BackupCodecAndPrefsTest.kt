@@ -106,6 +106,48 @@ class BackupCodecAndPrefsTest {
     }
 
     @Test
+    fun backupNeverExportsOrRestoresSecrets() {
+        val prefs = UserPreferences(
+            tmdbApiKey = "tmdb-secret",
+            customRepoUrls = listOf(
+                "https://example.com/manifest.json?author=anima",
+                "https://user:pass@example.com/manifest.json",
+                "https://example.com/manifest.json?api_key=secret",
+                "https://example.com/manifest.json#token=secret",
+            ),
+            addonSettingsJson = mapOf(
+                "quality" to "1080p",
+                "authorName" to "anima",
+                "apiKey" to "secret",
+                "authToken" to "secret",
+                "authorization" to "secret",
+            ),
+        )
+
+        val rawJson = BackupCodec.encodeBackup(
+            history = emptyList(),
+            watchlist = emptyList(),
+            preferences = prefs,
+            appVersion = "0.3.0",
+            exportedAtEpochMs = 1_700_000_123_000L,
+        )
+        assertFalse(rawJson.contains("tmdb-secret"))
+        assertFalse(rawJson.contains("user:pass"))
+
+        val decoded = BackupCodec.decodeAndValidate(rawJson).getOrThrow()
+        assertEquals("", decoded.preferences.tmdbApiKey)
+        assertEquals(
+            listOf("https://example.com/manifest.json?author=anima"),
+            decoded.preferences.customRepoUrls,
+        )
+        assertEquals(
+            mapOf("quality" to "1080p", "authorName" to "anima"),
+            decoded.preferences.addonSettingsJson,
+        )
+        assertEquals("", decoded.preferences.toUserPreferences().tmdbApiKey)
+    }
+
+    @Test
     fun backupCodecRejectsCorruptOrUnsupportedJson() {
         assertTrue(BackupCodec.decodeAndValidate("").isFailure)
         assertTrue(BackupCodec.decodeAndValidate("not json at all").isFailure)
@@ -127,10 +169,11 @@ class BackupCodecAndPrefsTest {
 
             val defaults = store.preferencesFlow.first()
             assertEquals(NavBarStyle.ADAPTIVE, defaults.navBarStyle)
-            assertFalse(defaults.wifiOnlyDownloads)
+            assertTrue(defaults.wifiOnlyDownloads)
+            assertFalse(defaults.autoSkipIntro)
 
             store.setNavBarStyle(NavBarStyle.DOCKED)
-            store.setWifiOnlyDownloads(true)
+            store.setWifiOnlyDownloads(false)
             store.setSubtitleStyle(
                 SubtitleStyleConfig(
                     font = SubtitleFontOption.CABIN,
@@ -142,7 +185,7 @@ class BackupCodecAndPrefsTest {
 
             val updated = store.preferencesFlow.first()
             assertEquals(NavBarStyle.DOCKED, updated.navBarStyle)
-            assertTrue(updated.wifiOnlyDownloads)
+            assertFalse(updated.wifiOnlyDownloads)
             assertEquals(SubtitleFontOption.CABIN, updated.subtitleStyle.font)
             assertEquals(SubtitleColorOption.RETRO_YELLOW, updated.subtitleStyle.color)
             assertEquals(AssOverrideMode.FORCE_OVERRIDE_ALL, updated.subtitleStyle.assOverrideMode)

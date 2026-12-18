@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import coil3.size.Size
 import com.anima.app.R
 import com.anima.app.core.data.ContinueWatchingItem
 import com.anima.app.core.designsystem.components.AnimaAsyncImage
@@ -137,7 +138,7 @@ internal fun HeroSpotlightPager(
                     imageLoader.enqueue(
                         ImageRequest.Builder(context)
                             .data(url)
-                            .size(heroWidthPxInt, heroHeightPxInt)
+                            .size(Size(heroWidthPxInt, heroHeightPxInt))
                             .allowHardware(true)
                             .build(),
                     )

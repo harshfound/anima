@@ -179,7 +179,7 @@ internal fun resolveDetailsCta(
         }
     }
 
-    if (historyInProgress) {
+    if (historyInProgress && watchHistory != null) {
         val episode = historyEpisode ?: released.firstOrNull { it.number == watchHistory.episodeNumber }
         if (episode != null && episode.isReleased) {
             return DetailsCtaState.Resume(
@@ -193,7 +193,7 @@ internal fun resolveDetailsCta(
     // Finished the history episode (or marked episodes watched): move forward.
     val watchedThrough = maxOf(
         released.filter { it.isWatched && !it.isInProgress }.maxOfOrNull { it.number } ?: 0,
-        if (historyFinished) watchHistory.episodeNumber else 0,
+        if (historyFinished && watchHistory != null) watchHistory.episodeNumber else 0,
     )
     if (watchedThrough > 0) {
         val nextReleased = released.firstOrNull { it.number > watchedThrough && !it.isWatched }

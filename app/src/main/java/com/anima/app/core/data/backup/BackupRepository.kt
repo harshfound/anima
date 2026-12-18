@@ -1,5 +1,6 @@
 package com.anima.app.core.data
 
+import com.anima.app.core.data.BackupCodec.secretEntriesOnly
 import com.anima.app.core.data.BackupCodec.toEntity
 import com.anima.app.core.data.BackupCodec.toUserPreferences
 import com.anima.app.core.datastore.UserPreferencesStore
@@ -49,7 +50,16 @@ class BackupRepository(
         val watchlistEntities = payload.watchlist.map { it.toEntity() }
         if (historyEntities.isNotEmpty()) watchHistoryDao.upsertAll(historyEntities)
         if (watchlistEntities.isNotEmpty()) watchlistDao.upsertAll(watchlistEntities)
-        val restoredPrefs = payload.preferences.toUserPreferences()
+        // Backups never carry secrets, so a restore must not wipe the
+        // secrets already on this device.
+        val currentPrefs = preferencesStore.current()
+        val restoredPrefs = payload.preferences.toUserPreferences().let { restored ->
+            restored.copy(
+                tmdbApiKey = currentPrefs.tmdbApiKey,
+                addonSettingsJson = restored.addonSettingsJson +
+                    currentPrefs.addonSettingsJson.secretEntriesOnly(),
+            )
+        }
         preferencesStore.restoreFromBackup(restoredPrefs)
         Result.success(
             BackupRestoreSummary(

@@ -1,5 +1,6 @@
 package com.anima.app.feature.details
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -204,7 +205,13 @@ private fun EpisodeThumbnail(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f)),
+                    // Modifier.blur is a no-op below API 31, so pre-31 devices
+                    // need a near-opaque scrim to actually hide the thumbnail.
+                    .background(
+                        Color.Black.copy(
+                            alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.45f else 0.92f,
+                        ),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

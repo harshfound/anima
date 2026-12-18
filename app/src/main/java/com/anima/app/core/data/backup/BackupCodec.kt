@@ -209,21 +209,30 @@ object BackupCodec {
         addonSettingsJson = addonSettingsJson.withoutSecrets(),
     )
 
+    // The auth lookahead keeps benign keys/params like "author" while
+    // still catching auth/authToken/authorization.
     private val SecretKeyPattern =
-        Regex("(?i)(api[_-]?key|access[_-]?token|auth|bearer|cookie|credential|password|secret|token)")
+        Regex("(?i)(api[_-]?key|access[_-]?token|auth(?!or(?!ization))|bearer|cookie|credential|password|passwd|private[_-]?key|secret|token)")
 
     /** Drops add-on settings whose key names a credential. */
     private fun Map<String, String>.withoutSecrets(): Map<String, String> =
         filterKeys { key -> !SecretKeyPattern.containsMatchIn(key) }
 
-    /** True for URLs embedding userinfo or credential query parameters. */
+    /** Only the credential-shaped entries; used to keep on-device secrets across a restore. */
+    internal fun Map<String, String>.secretEntriesOnly(): Map<String, String> =
+        filterKeys { key -> SecretKeyPattern.containsMatchIn(key) }
+
+    /** True for URLs embedding userinfo or credential query/fragment parameters. */
     private fun String.hasEmbeddedCredential(): Boolean {
-        val authority = substringAfter("://", "").substringBefore('/')
+        val authority = substringAfter("://", "")
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
         if ('@' in authority) return true
-        val query = substringAfter('?', "")
-        if (query.isEmpty()) return false
-        return query.split('&').any { param ->
-            SecretKeyPattern.containsMatchIn(param.substringBefore('='))
+        val params = substringAfter('?', "").substringBefore('#') +
+            "&" + substringAfter('#', "")
+        return params.split('&', ';').any { param ->
+            '=' in param && SecretKeyPattern.containsMatchIn(param.substringBefore('='))
         }
     }
 }

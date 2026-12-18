@@ -84,7 +84,9 @@ class PlayerViewModel(
         preferencesStore = preferencesStore,
         downloadStore = downloadStore,
         progressCoordinator = progressCoordinator,
-        onShowBanner = ::showStatusBanner,
+        onShowBanner = { message, durationMs, actionLabel, undoPositionMs ->
+            showStatusBanner(message, durationMs, actionLabel, undoPositionMs)
+        },
         onReResolveStreams = { args, pos ->
             loadJob?.cancel()
             loadJob = viewModelScope.launch { streamCoordinator.resolveAndPlay(args, pos) }
@@ -100,7 +102,7 @@ class PlayerViewModel(
         downloadStore = downloadStore,
         progressCoordinator = progressCoordinator,
         streamCoordinator = streamCoordinator,
-        onShowBanner = ::showStatusBanner,
+        onShowBanner = { message -> showStatusBanner(message) },
         onReResolveCategory = { args, pos ->
             loadJob?.cancel()
             progressCoordinator.resetForEpisode()
