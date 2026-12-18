@@ -85,6 +85,8 @@ data class DetailsUiState(
     val watchlistStatus: WatchlistStatus? = null,
     val watchHistory: WatchHistoryEntity? = null,
     val downloadsByEpisode: Map<Int, DownloadEntity> = emptyMap(),
+    /** Episodes whose download deletion is deferred behind a Snackbar Undo. */
+    val pendingDownloadDeletions: Set<Int> = emptySet(),
     val episodeDownloadPicker: EpisodeDownloadPickerState? = null,
     val showBatchDownloadSheet: Boolean = false,
     val isLoadingDetail: Boolean = true,
@@ -108,8 +110,23 @@ data class DetailsUiState(
 
     val displayTopBarTitle: String?
         get() = franchiseTitle?.takeIf { it.isNotBlank() } ?: detail?.displayTitle
+
+    /** Downloads as the UI should render them (pending deletions hidden). */
+    val visibleDownloadsByEpisode: Map<Int, DownloadEntity>
+        get() = if (pendingDownloadDeletions.isEmpty()) {
+            downloadsByEpisode
+        } else {
+            downloadsByEpisode.filterKeys { it !in pendingDownloadDeletions }
+        }
 }
 
 sealed interface DetailsEffect {
-    data class ShowMessage(val message: String) : DetailsEffect
+    /**
+     * Snackbar message. When [undoId] is non-null the snackbar shows an
+     * Undo action; tapping it calls `DetailsViewModel.undoAction(undoId)`.
+     */
+    data class ShowMessage(
+        val message: String,
+        val undoId: Long? = null,
+    ) : DetailsEffect
 }

@@ -40,6 +40,8 @@ import com.anima.app.core.data.ContinueWatchingItem
 import com.anima.app.core.designsystem.components.AnimaAsyncImage
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.model.AnimeCard
+import com.anima.app.core.model.AnimeFormat
+import com.anima.app.core.model.AnimeStatus
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -210,11 +212,17 @@ internal fun PosterQuickActionSheet(
             HorizontalDivider(color = AnimaColors.HairlineBorder)
             Spacer(modifier = Modifier.height(2.dp))
 
-            QuickActionRow(
-                iconRes = R.drawable.ic_play,
-                label = "Watch Episode 1",
-                onClick = { onDismiss(); onWatchNow() },
-            )
+            if (anime.status != AnimeStatus.NOT_YET_RELEASED) {
+                QuickActionRow(
+                    iconRes = R.drawable.ic_play,
+                    label = if (anime.format == AnimeFormat.MOVIE) {
+                        "Watch Movie"
+                    } else {
+                        "Watch Episode 1"
+                    },
+                    onClick = { onDismiss(); onWatchNow() },
+                )
+            }
             QuickActionRow(
                 iconRes = R.drawable.ic_info,
                 label = "View Details & Episodes",
@@ -222,7 +230,7 @@ internal fun PosterQuickActionSheet(
             )
             QuickActionRow(
                 iconRes = if (isSaved) R.drawable.ic_check else R.drawable.ic_plus,
-                label = if (isSaved) "Remove from My List" else "Add to My List",
+                label = if (isSaved) "Remove from Library" else "Add to Library",
                 onClick = { onDismiss(); onToggleLibrary() },
             )
         }

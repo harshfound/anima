@@ -73,6 +73,7 @@ class PlayerViewModel(
 
     private var loadJob: Job? = null
     private var bannerClearJob: Job? = null
+    private var pendingBannerUndoPositionMs: Long? = null
 
     private val stateObservers = PlayerStateObservers(
         scope = viewModelScope,
@@ -94,7 +95,6 @@ class PlayerViewModel(
     private val controlsDelegate = PlayerControlsDelegate(
         session = session,
         uiState = _uiState,
-        effects = _effects,
         playerManager = playerManager,
         preferencesStore = preferencesStore,
         downloadStore = downloadStore,
@@ -126,6 +126,7 @@ class PlayerViewModel(
         if (session.currentArgs?.animeId != normalized.animeId) session.resetAnimeMetadata(canonical)
 
         session.currentArgs = normalized
+        _uiState.update { it.copy(autoNextCancelled = false) }
         session.resetEpisodeMarkers()
         streamSizeProber.clearForEpisode()
         progressCoordinator.resetForEpisode()
@@ -252,7 +253,25 @@ class PlayerViewModel(
     fun selectSubtitle(option: SubtitleOption) = controlsDelegate.selectSubtitle(viewModelScope, option)
     fun updateSubtitleStyle(style: SubtitleStyleConfig) = controlsDelegate.updateSubtitleStyle(viewModelScope, style)
     fun importLocalSubtitle(uriString: String, displayName: String?) = controlsDelegate.importLocalSubtitle(uriString, displayName)
-    fun skipForward85s() { seekBy(85_000L); showStatusBanner("Skipped +85s") }
+    fun skipForward85s() {
+        val previousMs = progressState.value.positionMs
+        seekBy(85_000L)
+        showStatusBanner("Skipped +85s", durationMs = IMPORTANT_BANNER_MS, actionLabel = "Undo", undoPositionMs = previousMs)
+    }
+
+    fun onBannerAction() {
+        val target = pendingBannerUndoPositionMs ?: return
+        pendingBannerUndoPositionMs = null
+        bannerClearJob?.cancel()
+        _uiState.update { it.copy(statusBanner = null, statusBannerActionLabel = null) }
+        seekTo(target)
+    }
+
+    /** Stop autoplay for this episode only; the setting itself is untouched. */
+    fun cancelAutoNext() {
+        _uiState.update { it.copy(autoNextCancelled = true) }
+        showStatusBanner("Auto-Next stopped for this episode", durationMs = IMPORTANT_BANNER_MS)
+    }
     fun setSubtitleDelayMs(delayMs: Long) {
         runCatching {
             playerManager.setSubtitleDelayMs(delayMs)
@@ -265,9 +284,16 @@ class PlayerViewModel(
     }
     fun skipActiveSegment() {
         val active = _uiState.value.activeSkip ?: return
+        val previousMs = progressState.value.positionMs
         session.dismissedSkipKinds.add(active.kind)
         playerManager.seekTo(active.endMs)
         _uiState.update { it.copy(activeSkip = null) }
+        showStatusBanner(
+            "Skipped ${active.label.removePrefix("Skip ")}",
+            durationMs = IMPORTANT_BANNER_MS,
+            actionLabel = "Undo",
+            undoPositionMs = previousMs,
+        )
     }
     fun dismissActiveSkip() {
         val active = _uiState.value.activeSkip ?: return
@@ -294,6 +320,7 @@ class PlayerViewModel(
         val targetEp = episodeMeta ?: st.episodes.firstOrNull { it.number == episodeNumber }
         val args = (session.currentArgs ?: return).copy(episodeNumber = episodeNumber, episodeId = targetEp?.id, resumePositionMs = 0L)
         session.currentArgs = args
+        _uiState.update { it.copy(autoNextCancelled = false) }
         session.currentEpisodeMeta = targetEp
         session.resetEpisodeMarkers()
         streamSizeProber.clearForEpisode()
@@ -317,13 +344,24 @@ class PlayerViewModel(
         playerManager.release()
     }
 
-    private fun showStatusBanner(message: String, durationMs: Long = 1_500L) {
-        _uiState.update { it.copy(statusBanner = message) }
+    private fun showStatusBanner(
+        message: String,
+        durationMs: Long = 1_500L,
+        actionLabel: String? = null,
+        undoPositionMs: Long? = null,
+    ) {
+        pendingBannerUndoPositionMs = undoPositionMs
+        _uiState.update { it.copy(statusBanner = message, statusBannerActionLabel = actionLabel) }
         bannerClearJob?.cancel()
-        bannerClearJob = viewModelScope.launch { delay(durationMs); _uiState.update { it.copy(statusBanner = null) } }
+        bannerClearJob = viewModelScope.launch {
+            delay(durationMs)
+            pendingBannerUndoPositionMs = null
+            _uiState.update { it.copy(statusBanner = null, statusBannerActionLabel = null) }
+        }
     }
 
     companion object {
         const val STREAM_GRACE_WINDOW_MS = 250L
+        const val IMPORTANT_BANNER_MS = 3_000L
     }
 }

@@ -54,6 +54,8 @@ internal fun PlayerGestureOverlay(
     audioLevel: Float,
     is2xSpeedActive: Boolean,
     statusBanner: String?,
+    statusBannerActionLabel: String? = null,
+    onBannerAction: () -> Unit = {},
     onSingleTap: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekBy: (Long) -> Unit,
@@ -279,7 +281,7 @@ internal fun PlayerGestureOverlay(
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp),
-        ) { HudStatusPill(text = statusBanner.orEmpty(), emphasized = false) }
+        ) { HudStatusPill(text = statusBanner.orEmpty(), emphasized = false, actionLabel = statusBannerActionLabel, onAction = onBannerAction) }
 
         AnimatedVisibility(
             visible = hudBrightnessVisible,

@@ -50,7 +50,7 @@ internal object Media3ExoPlayerFactory {
             .setConstantBitrateSeekingEnabled(true)
             .withAssMkvSupport(AssSubtitleParserFactory(assHandler), assHandler)
         val loadErrorPolicy = TwoPhaseLoadErrorPolicy(
-            isFirstFrameRendered = { failoverCoordinator.firstFrameRendered },
+            isFirstFrameRendered = { failoverCoordinator.sessionFirstFrameRendered },
             hasValidatedNetwork = { bandwidthStore.hasValidatedInternet() },
         )
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceRouter.createIsolatedDataSourceFactory(), extractorsFactory)

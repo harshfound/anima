@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +81,8 @@ internal fun BatchDownloadSheet(
 ) {
     var category by remember { mutableStateOf(defaultCategory) }
     var quality by remember { mutableStateOf(defaultQuality) }
-    var activePreset by remember { mutableStateOf<BatchDownloadScope?>(BatchDownloadScope.REMAINING) }
+    // Safe default: only the next few episodes are pre-selected, never all.
+    var activePreset by remember { mutableStateOf<BatchDownloadScope?>(BatchDownloadScope.NEXT_5) }
 
     val releasedEpisodes = remember(episodes) { episodes.filter { it.isReleased } }
     val undownloaded = remember(releasedEpisodes, downloadsByEpisode) {
@@ -96,11 +98,31 @@ internal fun BatchDownloadSheet(
         }
     }
 
+    // Pre-select the next 5 undownloaded episodes from the viewer's frontier
+    // (first unwatched), not the whole season.
+    val defaultSelection = remember(undownloaded) {
+        val frontierIndex = undownloaded.indexOfFirst { !it.isWatched }.coerceAtLeast(0)
+        undownloaded.drop(frontierIndex).take(5).map { it.number }.toSet()
+    }
     var selectedNumbers by remember(releasedEpisodes, downloadsByEpisode) {
-        mutableStateOf(undownloaded.map { it.number }.toSet())
+        mutableStateOf(defaultSelection)
     }
     val selectedEpisodes = remember(releasedEpisodes, selectedNumbers) {
         releasedEpisodes.filter { it.number in selectedNumbers }
+    }
+    val estimatedBytes = remember(selectedEpisodes, quality) {
+        estimateBatchBytes(selectedEpisodes, quality)
+    }
+    val context = LocalContext.current
+    val freeStorageBytes = remember {
+        runCatching {
+            val stat = android.os.StatFs(context.filesDir.absolutePath)
+            stat.availableBytes
+        }.getOrNull()
+    }
+    val exceedsStorage = freeStorageBytes != null && estimatedBytes > freeStorageBytes
+    val spoilerClearThrough = remember(episodes) {
+        spoilerClearThroughEpisode(episodes, watchHistory = null)
     }
 
     fun applyPreset(preset: BatchDownloadScope) {
@@ -145,7 +167,7 @@ internal fun BatchDownloadSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .animaPressScale(pressedScale = 0.92f, onClick = onDismiss),
                         contentAlignment = Alignment.Center,
@@ -227,6 +249,33 @@ internal fun BatchDownloadSheet(
                         color = AnimaColors.SemanticAiring,
                         trackColor = Color.White.copy(alpha = 0.12f),
                     )
+                }
+
+                if (selectedEpisodes.isNotEmpty()) {
+                    Text(
+                        text = buildString {
+                            append("Estimated size ≈ ${formatEstimatedSize(estimatedBytes)}")
+                            freeStorageBytes?.let { append(" · ${formatEstimatedSize(it)} free") }
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = if (exceedsStorage) {
+                            AnimaColors.SemanticError
+                        } else {
+                            AnimaColors.TextSecondary
+                        },
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                    if (exceedsStorage) {
+                        Text(
+                            text = "Not enough free storage for this selection. Deselect episodes or lower the quality.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AnimaColors.SemanticError,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                        )
+                    }
                 }
 
                 // Clean Non-Clipping Audio + Quality Controls (Separated cleanly with zero clip)
@@ -339,6 +388,7 @@ internal fun BatchDownloadSheet(
                                 fallbackThumb = backdropUrl ?: posterUrl,
                                 downloadStatus = downloadStatus,
                                 checked = checked,
+                                spoilerHidden = isSpoilerHidden(ep, spoilerClearThrough, emptySet()),
                                 onToggle = {
                                     activePreset = null
                                     selectedNumbers = if (checked) {
@@ -375,11 +425,11 @@ internal fun BatchDownloadSheet(
                 ) {
                     Button(
                         onClick = {
-                            if (selectedEpisodes.isNotEmpty()) {
+                            if (selectedEpisodes.isNotEmpty() && !exceedsStorage) {
                                 onStartBatch(category, quality, selectedEpisodes)
                             }
                         },
-                        enabled = selectedEpisodes.isNotEmpty(),
+                        enabled = selectedEpisodes.isNotEmpty() && !exceedsStorage,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
@@ -398,10 +448,13 @@ internal fun BatchDownloadSheet(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = when (selectedEpisodes.size) {
-                                0 -> "Select Episodes to Download"
-                                1 -> "Download 1 Episode ($quality · ${category.name})"
-                                else -> "Download ${selectedEpisodes.size} Episodes ($quality · ${category.name})"
+                            text = when {
+                                selectedEpisodes.isEmpty() -> "Select Episodes to Download"
+                                exceedsStorage -> "Not Enough Storage"
+                                selectedEpisodes.size == 1 ->
+                                    "Download 1 Episode · ≈${formatEstimatedSize(estimatedBytes)}"
+                                else ->
+                                    "Download ${selectedEpisodes.size} Episodes · ≈${formatEstimatedSize(estimatedBytes)}"
                             },
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         )
@@ -420,7 +473,7 @@ private fun BatchOptionPill(
 ) {
     Box(
         modifier = Modifier
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) AnimaColors.PrimaryAccent else Color.White.copy(alpha = 0.08f))
             .animaPressScale(pressedScale = 0.95f, onClick = onClick)
@@ -443,6 +496,7 @@ private fun BatchEpisodeLedgerRow(
     fallbackThumb: String?,
     downloadStatus: DownloadStatus?,
     checked: Boolean,
+    spoilerHidden: Boolean,
     onToggle: () -> Unit,
 ) {
     val isAlreadyCompleted = downloadStatus == DownloadStatus.COMPLETED
@@ -459,7 +513,6 @@ private fun BatchEpisodeLedgerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isAlreadyCompleted && !checked) 0.62f else 1f)
             .background(if (checked) Color.White.copy(alpha = 0.055f) else Color.Transparent)
             .clickable(onClick = onToggle)
             .padding(horizontal = 20.dp, vertical = 11.dp),
@@ -498,9 +551,15 @@ private fun BatchEpisodeLedgerRow(
             if (!thumb.isNullOrBlank()) {
                 AnimaAsyncImage(
                     url = thumb,
-                    contentDescription = episode.displayTitle,
+                    contentDescription = if (spoilerHidden) {
+                        "Episode ${episode.number} thumbnail hidden to avoid spoilers"
+                    } else {
+                        episode.displayTitle
+                    },
                     enableCrossfade = true,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (isAlreadyCompleted && !checked) 0.62f else 1f),
                 )
             }
         }
@@ -519,7 +578,7 @@ private fun BatchEpisodeLedgerRow(
                 maxLines = 1,
             )
             Text(
-                text = episode.displayTitle,
+                text = if (spoilerHidden) "Episode ${episode.number}" else episode.displayTitle,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = AnimaColors.TextPrimary,
                 maxLines = 1,
@@ -537,5 +596,33 @@ private fun BatchEpisodeLedgerRow(
                 color = statusBadge.second,
             )
         }
+    }
+}
+
+
+/**
+ * Rough download size estimate from quality tier and episode duration.
+ * Anime encodes are far below broadcast bitrates; these per-tier rates are
+ * deliberately mid-range and the UI always labels the result as an estimate.
+ */
+private fun estimateBatchBytes(episodes: List<MergedEpisode>, quality: String): Long {
+    val bitsPerSecond = when {
+        quality.contains("1080") -> 2_000_000L
+        quality.contains("720") -> 1_100_000L
+        quality.contains("480") -> 600_000L
+        else -> 1_100_000L
+    }
+    return episodes.sumOf { episode ->
+        val durationSeconds = (episode.durationSeconds ?: 1_440).coerceAtLeast(60).toLong()
+        bitsPerSecond * durationSeconds / 8L
+    }
+}
+
+private fun formatEstimatedSize(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return when {
+        mb >= 1024.0 -> String.format(java.util.Locale.US, "%.1f GB", mb / 1024.0)
+        mb >= 100.0 -> String.format(java.util.Locale.US, "%.0f MB", mb)
+        else -> String.format(java.util.Locale.US, "%.1f MB", mb)
     }
 }

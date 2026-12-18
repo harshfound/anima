@@ -143,7 +143,7 @@ data class PlayerUiState(
     val activeCues: List<Cue> = emptyList(),
     val isLibassActive: Boolean = false,
     val preferLibassSubtitles: Boolean = true,
-    val autoSkipIntro: Boolean = true,
+    val autoSkipIntro: Boolean = false,
     val autoSkipOutro: Boolean = false,
     val autoPlayNext: Boolean = true,
     val showControls: Boolean = true,
@@ -153,6 +153,8 @@ data class PlayerUiState(
     val activeDrawer: PlaybackDrawer = PlaybackDrawer.NONE,
     val audioSubsTab: AudioSubsTab = AudioSubsTab.TRACKS,
     val statusBanner: String? = null,
+    val statusBannerActionLabel: String? = null,
+    val autoNextCancelled: Boolean = false,
     val noStreamAddonsConfigured: Boolean = false,
     val errorMessage: String? = null,
 ) {
@@ -166,7 +168,6 @@ data class PlayerUiState(
 }
 
 sealed interface PlayerEffect {
-    data class ShowToast(val message: String) : PlayerEffect
     data object NavigateBack : PlayerEffect
     data object EnterPip : PlayerEffect
     data class EpisodeChanged(val episodeNumber: Int) : PlayerEffect

@@ -27,7 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,11 +47,15 @@ import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.AnimeStatus
 import com.anima.app.core.model.AudioCategory
 import com.anima.app.feature.details.CardlessEpisodeRow
+import com.anima.app.feature.details.CompactGridLegend
+import com.anima.app.feature.details.DetailsCtaState
+import com.anima.app.feature.details.formatAiringDateTime
+import com.anima.app.feature.details.isSpoilerHidden
+import com.anima.app.feature.details.spoilerClearThroughEpisode
 import com.anima.app.feature.details.CompactEpisodeTile
 import com.anima.app.feature.details.DetailsCastRail
 import com.anima.app.feature.details.DetailsCinemaHero
 import com.anima.app.feature.details.DetailsTab
-import com.anima.app.feature.details.DetailsTrailerCard
 import com.anima.app.feature.details.DetailsUiState
 import com.anima.app.feature.details.EPISODE_PAGE_SIZE
 import com.anima.app.feature.details.EpisodeHeaderControls
@@ -61,8 +68,7 @@ internal fun DetailsContentBody(
     state: DetailsUiState,
     listState: LazyListState,
     navBarBottom: Dp,
-    primaryEpisodeNumber: Int,
-    hasWatchHistory: Boolean,
+    ctaState: DetailsCtaState,
     atmosphericTint: Color,
     currentTab: DetailsTab,
     hasRecommendations: Boolean,
@@ -74,7 +80,9 @@ internal fun DetailsContentBody(
     backdropParallaxProvider: () -> Float,
     context: Context,
     onHeroHeightMeasured: (Int) -> Unit,
+    onHeroCtaBottomMeasured: (Int) -> Unit,
     onPrimaryPlayClick: () -> Unit,
+    onUnreleasedEpisodeClick: (MergedEpisode) -> Unit,
     onSelectTab: (DetailsTab) -> Unit,
     onToggleSynopsis: () -> Unit,
     onToggleWatchlist: () -> Unit,
@@ -127,6 +135,12 @@ internal fun DetailsContentBody(
     val playbackAnimeId = state.activePlaybackAnimeId
     val canonicalTitle = state.displayTopBarTitle ?: detail.displayTitle
     val fallbackThumb = detail.banner ?: detail.poster
+    val spoilerClearThrough = remember(allEpisodes, state.watchHistory) {
+        spoilerClearThroughEpisode(allEpisodes, state.watchHistory)
+    }
+    var revealedSpoilers by remember(animeId, state.activeSeasonId) {
+        mutableStateOf<Set<Int>>(emptySet())
+    }
 
     LazyColumn(
         state = listState,
@@ -139,8 +153,8 @@ internal fun DetailsContentBody(
                 activeSeasonDetail = state.activeSeasonDetail,
                 franchiseTitle = state.displayTopBarTitle,
                 activeSeasonShortLabel = if (mainSeasons.size > 1) currentSeasonChip?.shortSeasonLabel else null,
-                primaryEpisodeNumber = primaryEpisodeNumber,
-                hasWatchHistory = hasWatchHistory,
+                ctaLabel = ctaState.label,
+                ctaPlayable = ctaState.isPlayable,
                 backgroundMode = state.backgroundMode,
                 atmosphericTint = atmosphericTint,
                 backdropParallaxProvider = backdropParallaxProvider,
@@ -148,11 +162,11 @@ internal fun DetailsContentBody(
                 savedLabel = state.watchlistStatus?.label,
                 isSynopsisExpanded = state.isSynopsisExpanded,
                 onHeroHeightMeasured = onHeroHeightMeasured,
+                onHeroCtaBottomMeasured = onHeroCtaBottomMeasured,
                 onPlayClick = onPrimaryPlayClick,
                 onToggleSynopsis = onToggleSynopsis,
                 onLibraryClick = onToggleWatchlist,
                 onLibraryLongClick = { onSetWatchlistPickerVisible(true) },
-                onDownloadAllClick = { onEnsureNotificationPermission(); onDownloadAll() },
                 onMoreInfoClick = onOpenMoreDetails,
                 onShareClick = {
                     val url = detail.siteUrl ?: "https://anilist.co/anime/${detail.ids.anilist ?: ""}"
@@ -160,6 +174,14 @@ internal fun DetailsContentBody(
                 },
                 onTrailerClick = detail.trailer?.url?.let { url -> { onOpenTrailer(url) } },
             )
+        }
+
+        // Cast lives once, high on the page — not after a 50-row episode list.
+        if (detail.characters.isNotEmpty()) {
+            item(key = "cast_rail", contentType = "cast") {
+                Spacer(modifier = Modifier.height(14.dp))
+                DetailsCastRail(characters = detail.characters)
+            }
         }
 
         item(key = "underline_tabs", contentType = "tabs") {
@@ -197,6 +219,7 @@ internal fun DetailsContentBody(
                         val days = upcomingNext.timeUntilAiringSeconds / 86_400L
                         val hours = (upcomingNext.timeUntilAiringSeconds % 86_400L) / 3_600L
                         val eta = if (days > 0) "${days}d ${hours}h" else "${hours.coerceAtLeast(1)}h"
+                        val airingDateTime = formatAiringDateTime(upcomingNext.airingAtUnix)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -219,7 +242,11 @@ internal fun DetailsContentBody(
                                         .background(AnimaColors.SemanticAiring),
                                 )
                                 Text(
-                                    text = "Episode ${upcomingNext.episode} Airing Soon",
+                                    text = if (airingDateTime != null) {
+                                        "Episode ${upcomingNext.episode} · $airingDateTime"
+                                    } else {
+                                        "Episode ${upcomingNext.episode} Airing Soon"
+                                    },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = AnimaColors.TextPrimary,
                                 )
@@ -259,6 +286,9 @@ internal fun DetailsContentBody(
                         }
                     }
                 } else if (compactGridMode) {
+                    item(key = "compact_grid_legend", contentType = "legend") {
+                        CompactGridLegend()
+                    }
                     items(
                         items = gridRows,
                         key = { "grid_${playbackAnimeId}_${it.firstOrNull()?.number ?: 0}" },
@@ -280,7 +310,7 @@ internal fun DetailsContentBody(
                                     episode = ep,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
-                                        if (!ep.isReleased) onEpisodeDownloadClick(ep)
+                                        if (!ep.isReleased) onUnreleasedEpisodeClick(ep)
                                         else onPlayEpisode(playbackAnimeId, ep.number, ep.id, state.preferredCategory, ep.watchPositionMs.takeIf { it > 0L }, false, false)
                                     },
                                 )
@@ -294,17 +324,20 @@ internal fun DetailsContentBody(
                         key = { "ep_${playbackAnimeId}_${it.number}_${it.id}" },
                         contentType = { "episode_row" },
                     ) { ep ->
+                        val spoilerHidden = isSpoilerHidden(ep, spoilerClearThrough, revealedSpoilers)
                         CardlessEpisodeRow(
                             episode = ep,
                             fallbackThumbnail = fallbackThumb,
-                            download = state.downloadsByEpisode[ep.number],
+                            download = state.visibleDownloadsByEpisode[ep.number],
+                            spoilerHidden = spoilerHidden,
+                            onRevealSpoiler = { revealedSpoilers = revealedSpoilers + ep.number },
                             modifier = Modifier.animateItem(
                                 fadeInSpec = tween(220),
                                 fadeOutSpec = tween(140),
                                 placementSpec = spring(stiffness = Spring.StiffnessMediumLow),
                             ),
                             onPlayClick = {
-                                if (!ep.isReleased) onEpisodeDownloadClick(ep)
+                                if (!ep.isReleased) onUnreleasedEpisodeClick(ep)
                                 else onPlayEpisode(playbackAnimeId, ep.number, ep.id, state.preferredCategory, ep.watchPositionMs.takeIf { it > 0L }, false, false)
                             },
                             onDownloadClick = { onEnsureNotificationPermission(); onEpisodeDownloadClick(ep) },
@@ -319,30 +352,17 @@ internal fun DetailsContentBody(
                             },
                             onShareEpisode = {
                                 val url = detail.siteUrl ?: "https://anilist.co/anime/${detail.ids.anilist ?: ""}"
-                                sharePlainText(context, "Share Episode", "$canonicalTitle · Episode ${ep.number}: ${ep.displayTitle}\n$url")
+                                val episodePart = if (spoilerHidden) {
+                                    "Episode ${ep.number}"
+                                } else {
+                                    "Episode ${ep.number}: ${ep.displayTitle}"
+                                }
+                                sharePlainText(context, "Share Episode", "$canonicalTitle · $episodePart\n$url")
                             },
                         )
                     }
                 }
 
-                detail.trailer?.takeIf { it.url.isNotBlank() }?.let { trailer ->
-                    item(key = "trailer_spotlight", contentType = "trailer") {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        DetailsTrailerCard(
-                            title = canonicalTitle,
-                            trailer = trailer,
-                            fallbackThumbnail = fallbackThumb,
-                            onClick = { onOpenTrailer(trailer.url) },
-                        )
-                    }
-                }
-
-                if (detail.characters.isNotEmpty()) {
-                    item(key = "cast_rail", contentType = "cast") {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        DetailsCastRail(characters = detail.characters)
-                    }
-                }
             }
 
             DetailsTab.MORE_LIKE_THIS -> {
@@ -366,12 +386,6 @@ internal fun DetailsContentBody(
                     }
                 }
 
-                if (detail.characters.isNotEmpty()) {
-                    item(key = "cast_rail_rec", contentType = "cast") {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        DetailsCastRail(characters = detail.characters)
-                    }
-                }
             }
         }
     }

@@ -8,6 +8,26 @@ and [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- **Player startup deadline:** Absolute tap-to-first-frame budget with a candidate cap and staged loading labels with escape actions, so a stalling source can no longer spin forever.
+- **Reduced-motion support:** The design system now exposes the system "remove animations" setting, and press-scale feedback honours it.
+- **Token lint gate:** `scripts/token_lint.py` counts raw colour/radius/font literals per feature against a baseline and fails only when a count increases.
+
+### Changed
+- **Home:** Continue Watching sits inside the first screenful for returning users, the hero no longer auto-rotates, rails are deduplicated, and Watch respects audio preference with an unreleased guard.
+- **Details:** Primary action follows episode state (unreleased/resume/next/completed/movie), spoiler protection is on by default, and airing information shows date/time with a notify affordance.
+- **Defaults:** Auto-skip intro is opt-in with cancel/undo, autoplay next can be cancelled from Up Next, metered playback caps at a balanced quality, downloads default to Wi-Fi only, and batch download pre-selects a few episodes with a size estimate.
+- **Design tokens:** Muted text now passes WCAG AA on every app surface, semantic colours are deduplicated (one gold, one airing green), and radius/spacing/alpha scales are closed sets with an 11sp type floor.
+- **Settings copy:** Marketing labels replaced with plain descriptions, including data-use notes on quality options.
+
+### Fixed
+- **Feedback and errors:** Player errors use in-player remedies (retry, switch source, switch audio, extensions) instead of toasts, and reversible actions offer Undo.
+- **Subtitles:** Controls no longer cover subtitle lines; subtitle clearance follows the control stack.
+
+### Security
+- **Backups no longer export secrets:** The TMDB API key, credential-shaped add-on settings, and repo URLs with embedded credentials are excluded from backup files and stripped on import.
+- **TMDB key handling:** No API key is hardcoded in source; the optional key is injected at build time via `TMDB_API_KEY` with a graceful no-key fallback, and a user-supplied key can be set in Settings.
+
 ## [0.15.0] - 2026-12-17
 
 ### Added

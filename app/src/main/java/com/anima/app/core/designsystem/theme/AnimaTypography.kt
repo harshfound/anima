@@ -18,6 +18,10 @@ val InterFamily = FontFamily(
     Font(R.font.inter_medium, FontWeight.Medium),
 )
 
+/**
+ * Type scale with an 11sp floor: no style below labelSmall (11sp) exists,
+ * and raw sub-11sp fontSize literals are counted by scripts/token_lint.py.
+ */
 val AnimaTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = PlusJakartaSansFamily,

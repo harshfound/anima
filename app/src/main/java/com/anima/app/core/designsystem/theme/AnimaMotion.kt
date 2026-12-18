@@ -28,16 +28,31 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
 
 /**
- * Nuvio-inspired Material 3 emphasized motion tokens for Anima transitions.
+ * Closed motion scale: three durations, three genuinely distinct easings.
+ * Raw `tween(N)` durations outside this file are counted by
+ * `scripts/token_lint.py` and must not increase.
  */
 object AnimaMotionTokens {
     const val FastMillis = 150
     const val NormalMillis = 220
-    const val SheetEnterMillis = 300
-    const val SheetExitMillis = 250
+    const val SlowMillis = 320
 
+    // Legacy names kept for API compatibility; values now sit on the scale.
+    const val SheetEnterMillis = SlowMillis
+    const val SheetExitMillis = NormalMillis
+
+    /** Entering / emphasized movement: fast start, long settle. */
     val EmphasizedEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val StandardEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    /** Everyday state change (Material fast-out-slow-in). */
+    val StandardEasing: Easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+
+    /** Pure deceleration for elements arriving on screen. */
+    val DecelerateEasing: Easing = CubicBezierEasing(0f, 0f, 0f, 1f)
+
+    /** Duration to use when [rememberReducedMotion] is true. */
+    fun reducedDuration(durationMillis: Int, reducedMotion: Boolean): Int =
+        if (reducedMotion) 0 else durationMillis
 }
 
 /**
@@ -68,8 +83,9 @@ fun Modifier.animaPressScale(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptics = LocalHapticFeedback.current
+    val reducedMotion = rememberReducedMotion()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) pressedScale else 1f,
+        targetValue = if (isPressed && enabled && !reducedMotion) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium,
@@ -108,8 +124,9 @@ fun Modifier.animaCombinedPressScale(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptics = LocalHapticFeedback.current
+    val reducedMotion = rememberReducedMotion()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) pressedScale else 1f,
+        targetValue = if (isPressed && enabled && !reducedMotion) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium,

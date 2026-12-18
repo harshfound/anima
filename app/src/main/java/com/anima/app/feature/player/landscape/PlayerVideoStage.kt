@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +95,8 @@ internal class PlayerUiActions(
     val onOpenExternalPlayer: (PlayerUiState) -> Unit,
     val onShareClick: (PlayerUiState) -> Unit,
     val onRetry: () -> Unit,
+    val onCancelAutoNext: () -> Unit = {},
+    val onBannerAction: () -> Unit = {},
     val onNavigateToExtensions: () -> Unit,
 )
 
@@ -153,12 +159,23 @@ internal fun PlayerVideoStageContent(
                     .align(Alignment.Center),
             )
         }
+        // Subtitles lift above the control stack while controls are visible
+        // instead of being covered by the seek bar / bottom row.
+        val controlsClearanceDp by animateIntAsState(
+            targetValue = when {
+                !uiState.showControls || uiState.isScreenLocked -> subtitleClearanceDp
+                isLandscape -> 120
+                else -> 64
+            },
+            animationSpec = tween(200),
+            label = "subtitle_clearance",
+        )
         if (!uiState.isLibassActive && uiState.activeCues.isNotEmpty()) {
             SubtitleOverlay(
                 cues = uiState.activeCues,
                 fontSizeSp = uiState.subtitleFontSizeSp,
                 styleConfig = uiState.subtitleStyle,
-                minBottomClearanceDp = subtitleClearanceDp,
+                minBottomClearanceDp = controlsClearanceDp,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -171,6 +188,8 @@ internal fun PlayerVideoStageContent(
                 audioLevel = uiState.playerAudioLevel,
                 is2xSpeedActive = uiState.is2xSpeedActive,
                 statusBanner = uiState.statusBanner,
+                statusBannerActionLabel = uiState.statusBannerActionLabel,
+                onBannerAction = actions.onBannerAction,
                 onSingleTap = actions.onSingleTap,
                 onTogglePlayPause = actions.onTogglePlayPause,
                 onSeekBy = actions.onSeekBy,
@@ -201,6 +220,7 @@ internal fun PlayerVideoStageContent(
                 onSkipActive = actions.onSkipActive,
                 onDismissActiveSkip = actions.onDismissActiveSkip,
                 onSkipForward85s = actions.onSkipForward85s,
+                onCancelAutoNext = actions.onCancelAutoNext,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -210,7 +230,12 @@ internal fun PlayerVideoStageContent(
         if (errMsg != null && !isResolvingOrSwitching && !uiState.isPlaying) {
             PlayerErrorCard(
                 message = errMsg,
+                category = uiState.category,
+                noAddonsConfigured = uiState.noStreamAddonsConfigured,
                 onRetry = actions.onRetry,
+                onSwitchSource = { actions.onOpenDrawer(PlaybackDrawer.SERVERS) },
+                onSwitchCategory = { actions.onQuickToggleCategory() },
+                onOpenExtensions = actions.onNavigateToExtensions,
                 modifier = Modifier.align(Alignment.Center),
             )
         }
@@ -220,38 +245,65 @@ internal fun PlayerVideoStageContent(
 @Composable
 private fun PlayerErrorCard(
     message: String,
+    category: PlayCategory,
+    noAddonsConfigured: Boolean,
     onRetry: () -> Unit,
+    onSwitchSource: () -> Unit,
+    onSwitchCategory: () -> Unit,
+    onOpenExtensions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
+            .fillMaxWidth(0.88f)
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xD9121216))
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = message,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = AnimaColors.TextPrimary,
             textAlign = TextAlign.Center,
         )
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(AnimaColors.PrimaryAccent)
-                .clickable(role = Role.Button, onClick = onRetry)
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Retry",
-                style = MaterialTheme.typography.labelLarge,
-                color = AnimaColors.OnPrimary,
-            )
+            ErrorCardAction(text = "Retry", primary = true, onClick = onRetry)
+            if (noAddonsConfigured) {
+                ErrorCardAction(text = "Add sources", primary = false, onClick = onOpenExtensions)
+            } else {
+                ErrorCardAction(text = "Switch source", primary = false, onClick = onSwitchSource)
+                ErrorCardAction(
+                    text = if (category == PlayCategory.DUB) "Try Sub" else "Try Dub",
+                    primary = false,
+                    onClick = onSwitchCategory,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun ErrorCardAction(text: String, primary: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (primary) AnimaColors.PrimaryAccent else Color.White.copy(alpha = 0.12f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (primary) AnimaColors.OnPrimary else AnimaColors.TextPrimary,
+            maxLines = 1,
+        )
     }
 }
 

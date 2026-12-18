@@ -293,8 +293,8 @@ internal fun BoxScope.DetailsTopToolbar(
 @Composable
 internal fun BoxScope.DetailsStickyCtaBar(
     visible: Boolean,
-    episodeNumber: Int,
-    hasWatchHistory: Boolean,
+    ctaLabel: String,
+    ctaPlayable: Boolean,
     isSaved: Boolean,
     onPlayClick: () -> Unit,
     onBookmarkClick: () -> Unit,
@@ -334,14 +334,18 @@ internal fun BoxScope.DetailsStickyCtaBar(
                     shape = RoundedCornerShape(999.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_play),
+                        painter = painterResource(
+                            if (ctaPlayable) R.drawable.ic_play else R.drawable.ic_calendar,
+                        ),
                         contentDescription = null,
                         tint = AnimaColors.OnPrimary,
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (hasWatchHistory) "Resume E$episodeNumber" else "Watch E$episodeNumber",
+                        text = ctaLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = AnimaColors.OnPrimary,
                     )
@@ -356,7 +360,7 @@ internal fun BoxScope.DetailsStickyCtaBar(
 
                 StickyActionIconButton(
                     iconRes = R.drawable.ic_download,
-                    contentDescription = "Download episodes",
+                    contentDescription = "Download all episodes",
                     tint = AnimaColors.TextPrimary,
                     onClick = onDownloadAllClick,
                 )
@@ -485,7 +489,7 @@ internal fun DetailsOverlaysCoordinator(
             dominantTint = dominantTint,
             hasHeroArtwork = hasHeroArtwork,
             episodes = state.episodes,
-            downloadsByEpisode = state.downloadsByEpisode,
+            downloadsByEpisode = state.visibleDownloadsByEpisode,
             defaultCategory = state.preferredCategory,
             defaultQuality = state.preferredQuality,
             onStartBatch = onStartBatchDownload,

@@ -15,6 +15,10 @@ import kotlin.math.abs
 object StreamSelector {
 
     private const val DEFAULT_ADDON_PRIORITY = 100
+    private const val MAX_HEALTH_SCORE = 1_000
+    private const val UNKNOWN_LATENCY_MS = 2_000L
+    private const val MAX_LATENCY_MS = 30_000L
+    private const val UNKNOWN_QUALITY_ASSUMED_HEIGHT = 900
     private val resolutionRegex = Regex("""(\d{3,4})p?""", RegexOption.IGNORE_CASE)
 
     private data class StreamDedupKey(
@@ -70,7 +74,7 @@ object StreamSelector {
                 category = normalized.category,
             )
             val existing = byKey[key]
-            if (existing == null || normalized.healthScore > existing.healthScore) {
+            if (existing == null || clampedHealthScore(normalized) > clampedHealthScore(existing)) {
                 byKey[key] = normalized
             }
         }
@@ -94,9 +98,9 @@ object StreamSelector {
         return deduped.sortedWith(
             compareByDescending<StreamSource> { animePrefMatchScore(it, prefAddon, prefServer, prefPres) }
                 .thenByDescending { qualityMatchScore(it.quality, targetHeight) }
-                .thenByDescending { it.healthScore }
+                .thenByDescending { clampedHealthScore(it) }
                 .thenBy { addonPriorityById[it.addonId] ?: DEFAULT_ADDON_PRIORITY }
-                .thenBy { it.latencyMs ?: Long.MAX_VALUE },
+                .thenBy { clampedLatencyMs(it) },
         )
     }
 
@@ -112,9 +116,9 @@ object StreamSelector {
         return deduped.sortedWith(
             compareByDescending<StreamSource> { downloadSuitabilityScore(it) }
                 .thenByDescending { qualityMatchScore(it.quality, targetHeight) }
-                .thenByDescending { it.healthScore }
+                .thenByDescending { clampedHealthScore(it) }
                 .thenBy { addonPriorityById[it.addonId] ?: DEFAULT_ADDON_PRIORITY }
-                .thenBy { it.latencyMs ?: Long.MAX_VALUE },
+                .thenBy { clampedLatencyMs(it) },
         )
     }
 
@@ -203,10 +207,22 @@ object StreamSelector {
         return score
     }
 
+    /** Addon-asserted health is untrusted input; clamp to the documented 0..1000 scale. */
+    private fun clampedHealthScore(source: StreamSource): Int =
+        source.healthScore.coerceIn(0, MAX_HEALTH_SCORE)
+
+    /** Addon-asserted latency is untrusted; clamp to a plausible range. */
+    private fun clampedLatencyMs(source: StreamSource): Long =
+        (source.latencyMs ?: UNKNOWN_LATENCY_MS).coerceIn(0L, MAX_LATENCY_MS)
+
     private fun qualityMatchScore(sourceQuality: String, targetHeight: Int?): Int {
         val height = parseQualityHeight(sourceQuality)
-        if (targetHeight == null) return if (height == null) 10_000 else height
-        if (height == null) return 5_000
+        if (targetHeight == null) return if (height == null) UNKNOWN_QUALITY_ASSUMED_HEIGHT else height
+        // Unknown/adaptive quality is neutral, not worst: an HLS master that
+        // can ABR to the target must not lose to a fixed 360p file.
+        if (height == null) {
+            return (9_000 - abs(UNKNOWN_QUALITY_ASSUMED_HEIGHT - targetHeight) * 2).coerceAtLeast(0)
+        }
         if (height == targetHeight) return 10_000
         val distancePenalty = abs(height - targetHeight) * 2
         val lowerPenalty = if (height < targetHeight) 1 else 0

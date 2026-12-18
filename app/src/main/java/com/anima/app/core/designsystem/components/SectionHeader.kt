@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anima.app.R
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.designsystem.theme.AnimaRadius
 
 @Composable
 fun SectionHeader(
@@ -63,7 +63,7 @@ fun SectionHeader(
             Row(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(AnimaRadius.Full)
                     .clickable(onClick = onActionClick)
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

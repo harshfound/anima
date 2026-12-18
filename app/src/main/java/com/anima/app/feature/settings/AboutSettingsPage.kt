@@ -28,13 +28,13 @@ internal fun AboutSettingsPage() {
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Pure OLED Cinema",
+                        text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         style = MaterialTheme.typography.bodySmall,
                         color = AnimaColors.TextMuted,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Ad-free anime streaming client engineered for speed, high-contrast OLED viewing, and zero-compromise fansub playback.",
+                        text = "Anime streaming client with add-on sources, offline downloads, and ASS subtitle support.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AnimaColors.TextSecondary,
                     )
@@ -47,7 +47,7 @@ internal fun AboutSettingsPage() {
             SettingsGroupCard {
                 AboutStackRow("UI & Navigation", "Jetpack Compose · Material 3 · Navigation 3")
                 SettingsInsetDivider(hasIcon = false)
-                AboutStackRow("Glass & Motion", "Haze 2.2 · AGSL Liquid Glass · Spring Physics")
+                AboutStackRow("Blur & Motion", "Haze 2.2 · Compose animation")
                 SettingsInsetDivider(hasIcon = false)
                 AboutStackRow("Playback & Subtitles", "AndroidX Media3 · libass ASS/SSA Engine")
                 SettingsInsetDivider(hasIcon = false)

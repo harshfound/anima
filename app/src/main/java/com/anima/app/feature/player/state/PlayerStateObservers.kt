@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -31,7 +32,7 @@ internal class PlayerStateObservers(
     private val preferencesStore: UserPreferencesStore,
     private val downloadStore: AnimaDownloadStore?,
     private val progressCoordinator: PlayerProgressCoordinator,
-    private val onShowBanner: (String) -> Unit,
+    private val onShowBanner: (message: String, durationMs: Long, actionLabel: String?, undoPositionMs: Long?) -> Unit,
     private val onReResolveStreams: (PlayerLaunchArgs, Long) -> Unit,
     private val onPlayNextEpisode: () -> Unit,
 ) {
@@ -39,6 +40,8 @@ internal class PlayerStateObservers(
     private var watchlistObserverJob: Job? = null
     private var downloadObserverJob: Job? = null
     private var seasonGraphJob: Job? = null
+    private var autoSkipJob: Job? = null
+    private var autoSkipScheduledKind: com.anima.app.core.model.SkipKind? = null
 
     fun startCoreObservers() {
         observePreferences()
@@ -71,6 +74,7 @@ internal class PlayerStateObservers(
         watchlistObserverJob?.cancel()
         downloadObserverJob?.cancel()
         seasonGraphJob?.cancel()
+        autoSkipJob?.cancel()
     }
 
     private fun observeAnimeDetailStream(canonicalIds: CanonicalIds, episodeNumber: Int) {
@@ -178,7 +182,9 @@ internal class PlayerStateObservers(
                     isLibassActive = snap.isLibassActive,
                     subtitleDelayMs = snap.subtitleDelayMs,
                     subtitleScale = snap.subtitleScale,
-                    errorMessage = snap.errorMessage ?: it.errorMessage,
+                    // Snapshot error is authoritative once a stream is active, so a
+                    // recovered failover cannot resurrect the old error card.
+                    errorMessage = if (snap.activeStream != null || snap.isPlaying) snap.errorMessage else (snap.errorMessage ?: it.errorMessage),
                 )
             }
         }
@@ -192,13 +198,41 @@ internal class PlayerStateObservers(
                 progressCoordinator.hasMarkedOutroCompletion = true
                 progressCoordinator.persistAsync(scope, st, session.resolvedIds, force = true, markCompleted = true)
             }
+            // Auto-skip (opt-in only) counts down on the pill first so the
+            // user can cancel; Episode 1's opening is never auto-skipped.
+            val isIntroKind = activeSkip?.kind == com.anima.app.core.model.SkipKind.INTRO ||
+                activeSkip?.kind == com.anima.app.core.model.SkipKind.MIXED_INTRO
             if (activeSkip != null && activeSkip.kind !in session.autoSkippedKinds &&
-                SkipTimeMatcher.shouldAutoSkip(activeSkip, st.autoSkipIntro, st.autoSkipOutro)
+                activeSkip.kind !in session.dismissedSkipKinds &&
+                !(isIntroKind && st.episodeNumber <= 1) &&
+                SkipTimeMatcher.shouldAutoSkip(activeSkip, st.autoSkipIntro, st.autoSkipOutro) &&
+                autoSkipScheduledKind != activeSkip.kind
             ) {
-                session.autoSkippedKinds.add(activeSkip.kind)
-                session.dismissedSkipKinds.add(activeSkip.kind)
-                playerManager.seekTo(activeSkip.endMs)
-                onShowBanner("Skipped ${activeSkip.label.removePrefix("Skip ")}")
+                autoSkipScheduledKind = activeSkip.kind
+                val marker = activeSkip
+                autoSkipJob?.cancel()
+                autoSkipJob = scope.launch {
+                    delay(AUTO_SKIP_COUNTDOWN_MS)
+                    val nowState = uiState.value
+                    val stillActive = SkipTimeMatcher.findActiveSkip(
+                        nowState.skipMarkers,
+                        playerManager.currentPlaybackPositionMs(),
+                        session.dismissedSkipKinds,
+                    )
+                    if (stillActive?.kind == marker.kind && marker.kind !in session.dismissedSkipKinds) {
+                        session.autoSkippedKinds.add(marker.kind)
+                        session.dismissedSkipKinds.add(marker.kind)
+                        playerManager.seekTo(marker.endMs)
+                        uiState.update { it.copy(activeSkip = null) }
+                        onShowBanner(
+                            "Skipped ${marker.label.removePrefix("Skip ")}",
+                            PlayerViewModel.IMPORTANT_BANNER_MS,
+                            "Undo",
+                            marker.startMs,
+                        )
+                    }
+                    if (autoSkipScheduledKind == marker.kind) autoSkipScheduledKind = null
+                }
             }
             progressCoordinator.maybePrefetchNextEpisode(
                 scope, prog.positionMs, prog.durationMs, st.episodeNumber, st.hasNextEpisode, st.category,
@@ -212,18 +246,20 @@ internal class PlayerStateObservers(
     private fun observePlayerEvents() = scope.launch {
         playerManager.events.collect { event ->
             when (event) {
-                is PlayerManagerEvent.Failover -> onShowBanner("Switched to ${event.toServer}")
+                is PlayerManagerEvent.Failover -> onShowBanner("Switched to ${event.toServer}", PlayerViewModel.IMPORTANT_BANNER_MS, null, null)
                 PlayerManagerEvent.StreamsExpired -> {
                     val args = session.currentArgs ?: return@collect
-                    onShowBanner("Refreshing stream links…")
+                    onShowBanner("Refreshing stream links…", PlayerViewModel.IMPORTANT_BANNER_MS, null, null)
                     onReResolveStreams(args, playerManager.currentPlaybackPositionMs())
                 }
                 is PlayerManagerEvent.AllSourcesFailed -> uiState.update { it.copy(isLoading = false, errorMessage = event.message) }
                 PlayerManagerEvent.EpisodeEnded -> {
                     progressCoordinator.persistAsync(scope, uiState.value, session.resolvedIds, force = true, markCompleted = true)
-                    if (uiState.value.autoPlayNext && uiState.value.hasNextEpisode) onPlayNextEpisode()
+                    if (uiState.value.autoPlayNext && !uiState.value.autoNextCancelled && uiState.value.hasNextEpisode) onPlayNextEpisode()
                 }
             }
         }
     }
 }
+
+private const val AUTO_SKIP_COUNTDOWN_MS = 2_500L

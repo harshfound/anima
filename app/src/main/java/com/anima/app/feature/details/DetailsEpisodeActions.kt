@@ -42,18 +42,21 @@ internal fun EpisodeRowBadges(
                 color = AnimaColors.SemanticFiller,
             )
         } else {
-            val audioBadge = if (episode.isDubAvailable) "SUB | DUB" else "SUB"
+            // One signal per fact: audio text only (no duplicate CC icon),
+            // filler coloured separately so audio stays legible.
             Text(
-                text = if (episode.isFiller) "$audioBadge · Filler" else audioBadge,
+                text = if (episode.isDubAvailable) "SUB | DUB" else "SUB",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (episode.isFiller) AnimaColors.SemanticFiller else AnimaColors.TextSecondary,
+                color = AnimaColors.TextSecondary,
             )
-            Icon(
-                painter = painterResource(R.drawable.ic_closed_caption),
-                contentDescription = "Subtitles",
-                tint = AnimaColors.TextSecondary,
-                modifier = Modifier.size(14.dp),
-            )
+            if (episode.isFiller) {
+                Text(
+                    text = "Filler",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AnimaColors.SemanticFiller,
+                )
+            }
             if (dlStatus == DownloadStatus.COMPLETED) {
                 Text(
                     text = "OFFLINE",
@@ -168,13 +171,13 @@ internal fun EpisodeOptionsMenu(
                 onClick = { onDismiss(); onMarkPreviousWatched() },
             )
         }
-        EpisodeMenuActionItem(
+        if (episode.isReleased) EpisodeMenuActionItem(
             text = "Play with Specific Server",
             iconRes = R.drawable.ic_player_server,
             tint = AnimaColors.TextPrimary,
             onClick = { onDismiss(); onPlayWithSpecificServer() },
         )
-        EpisodeMenuActionItem(
+        if (episode.isReleased) EpisodeMenuActionItem(
             text = "Play from Beginning",
             iconRes = R.drawable.ic_play,
             tint = AnimaColors.TextPrimary,

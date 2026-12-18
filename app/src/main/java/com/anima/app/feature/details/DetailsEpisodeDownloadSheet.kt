@@ -224,7 +224,7 @@ internal fun EpisodeDownloadPickerSheet(
                                 if (picker.subtitles.isNotEmpty()) add("${picker.subtitles.size} SUBS")
                             }.joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
                             ),
@@ -237,16 +237,6 @@ internal fun EpisodeDownloadPickerSheet(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        picker.episode.synopsis?.takeIf { it.isNotBlank() }?.let { syn ->
-                            Text(
-                                text = syn,
-                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
-                                color = AnimaColors.TextSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
                     }
                 }
 

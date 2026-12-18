@@ -18,7 +18,13 @@ val uiModule = module {
             cfChallengeSolver = get(),
         )
     }
-    viewModel { HomeViewModel(catalogRepository = get()) }
+    viewModel {
+        HomeViewModel(
+            catalogRepository = get(),
+            userPreferencesStore = get(),
+            addonRepository = get(),
+        )
+    }
     viewModel { ScheduleViewModel(catalogRepository = get()) }
     viewModel { ExploreViewModel(catalogRepository = get()) }
     viewModel {

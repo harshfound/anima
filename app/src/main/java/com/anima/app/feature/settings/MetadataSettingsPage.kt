@@ -18,7 +18,7 @@ internal fun MetadataSettingsPage(
     val tmdbSubtitle = when {
         configuredKey.isNotEmpty() ->
             "Configured (${if (configuredKey.startsWith("eyJ")) "v4 Read Token" else "v3 API Key"})"
-        BuildConfig.TMDB_API_KEY.isNotBlank() -> "Using bundled TMDB key (tap to override)"
+        BuildConfig.TMDB_API_KEY.isNotBlank() -> "Using the built-in TMDB key (tap to use your own)"
         else -> "Not set — using AniZip + Metahub fallback"
     }
 

@@ -65,6 +65,9 @@ internal class PlayerTrackController(
                 val targetGroup = videoGroups.getOrNull(option.groupIndex)
                 if (targetGroup != null && option.trackIndex in 0 until targetGroup.length) {
                     builder.setOverrideForType(TrackSelectionOverride(targetGroup.mediaTrackGroup, option.trackIndex))
+                    // Explicit user pick wins over the metered-data cap.
+                    builder.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+                    builder.setMaxVideoBitrate(Int.MAX_VALUE)
                 }
             }
             exoPlayer.trackSelectionParameters = builder.build()

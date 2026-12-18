@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anima.app.R
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.designsystem.theme.AnimaRadius
 import com.anima.app.core.designsystem.theme.animaCombinedPressScale
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.AnimeFormat
@@ -42,8 +43,6 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.util.Locale
 
-private val CardStarGold = Color(0xFFF5C518)
-private val CardDubIce = Color(0xFF93C5FD)
 
 @Composable
 fun PosterCard(
@@ -128,14 +127,14 @@ fun PosterCard(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(7.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(AnimaRadius.Sm)
                         .background(AnimaColors.PrimaryAccent)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = "#$rankNumber",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.2).sp,
                         ),
@@ -169,7 +168,7 @@ fun PosterCard(
                         Text(
                             text = "AIRING",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.4.sp,
                             ),
@@ -221,13 +220,13 @@ fun PosterCard(
                     Icon(
                         painter = painterResource(R.drawable.ic_star),
                         contentDescription = null,
-                        tint = CardStarGold,
+                        tint = AnimaColors.SemanticStar,
                         modifier = Modifier.size(9.dp),
                     )
                     Text(
                         text = scoreText,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                         ),
                         color = AnimaColors.TextPrimary,
@@ -282,11 +281,11 @@ fun PosterCard(
                 Text(
                     text = "DUB",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.4.sp,
                     ),
-                    color = CardDubIce,
+                    color = AnimaColors.SemanticDub,
                     maxLines = 1,
                 )
             }

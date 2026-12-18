@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.designsystem.theme.AnimaRadius
 import com.anima.app.core.model.SubtitleStyleConfig
 import com.anima.app.core.subtitle.SubtitleFontResources
 
@@ -53,8 +53,8 @@ internal fun DualToneSubtitlePreview(
         modifier = modifier
             .fillMaxWidth()
             .height(if (compact) 84.dp else 98.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .border(0.75.dp, AnimaColors.HairlineBorder, RoundedCornerShape(12.dp)),
+            .clip(AnimaRadius.Md)
+            .border(0.75.dp, AnimaColors.HairlineBorder, AnimaRadius.Md),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -79,7 +79,7 @@ internal fun DualToneSubtitlePreview(
                 .then(
                     if (bgAlpha > 0.01f) {
                         Modifier
-                            .background(Color.Black.copy(alpha = bgAlpha), RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = bgAlpha), AnimaRadius.Sm)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     } else {
                         Modifier

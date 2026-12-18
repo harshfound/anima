@@ -31,7 +31,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,9 +49,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -65,14 +61,15 @@ import com.anima.app.core.designsystem.components.HeroGlassHazeFactory
 import com.anima.app.core.designsystem.components.animaGlassSurface
 import com.anima.app.core.designsystem.components.rememberBackdropFocusState
 import dev.chrisbanes.haze.HazeState
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.AnimeFormat
 import com.anima.app.core.model.AnimeStatus
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
@@ -81,7 +78,7 @@ private val DubIce = Color(0xFF93C5FD)
 private val AiringEmerald = Color(0xFF4ADE80)
 private const val HERO_BG_PARALLAX = 0.055f
 private const val HERO_CONTENT_PARALLAX = 0.16f
-private const val HERO_AUTO_SCROLL_MS = 8_000L
+private const val HERO_MAX_SLIDES = 3
 
 @Composable
 internal fun HeroSpotlightPager(
@@ -89,6 +86,7 @@ internal fun HeroSpotlightPager(
     savedAnimeIds: Set<String>,
     historyByAnimeId: Map<String, ContinueWatchingItem>,
     listState: LazyListState,
+    compact: Boolean = false,
     onPageSettled: (AnimeCard) -> Unit,
     onWatchClick: (AnimeCard, ContinueWatchingItem?) -> Unit,
     onDetailsClick: (AnimeCard) -> Unit,
@@ -96,61 +94,63 @@ internal fun HeroSpotlightPager(
 ) {
     if (spotlight.isEmpty()) return
 
-    val itemCount = spotlight.size
-    val virtualPageCount = if (itemCount > 1) Int.MAX_VALUE else 1
-    val initialVirtualPage = remember(itemCount) {
-        if (itemCount > 1) {
-            val mid = Int.MAX_VALUE / 2
-            mid - (mid % itemCount)
-        } else {
-            0
-        }
-    }
+    // Manual pager, max 3 slides. Auto-rotation stole reading time,
+    // failed reduced-motion, and billboard slides past the first are
+    // barely clicked; the user swipes if they care.
+    val slides = remember(spotlight) { spotlight.take(HERO_MAX_SLIDES) }
+    val itemCount = slides.size
     val pagerState = key(itemCount) {
-        rememberPagerState(
-            initialPage = initialVirtualPage,
-            pageCount = { virtualPageCount },
-        )
+        rememberPagerState(initialPage = 0, pageCount = { itemCount })
     }
 
-    val coroutineScope = rememberCoroutineScope()
     val containerSize = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
     val isLandscape = containerSize.width > containerSize.height
     val screenWidthPx = containerSize.width.toFloat().coerceAtLeast(1f)
     val screenHeightDp = with(density) { containerSize.height.toDp().value }
-    val heroHeight = if (isLandscape) {
-        (screenHeightDp * 0.76f).dp.coerceIn(380.dp, 540.dp)
-    } else {
-        (screenHeightDp * 0.70f).dp.coerceIn(470.dp, 600.dp)
+    val heroHeight = when {
+        isLandscape -> (screenHeightDp * 0.76f).dp.coerceIn(380.dp, 540.dp)
+        // Returning users: shrink the billboard so Continue Watching
+        // lands inside the first screenful.
+        compact -> (screenHeightDp * 0.50f).dp.coerceIn(380.dp, 420.dp)
+        else -> (screenHeightDp * 0.65f).dp.coerceIn(460.dp, 540.dp)
     }
     val heroHeightPx = with(density) { heroHeight.toPx() }
     val haptics = LocalHapticFeedback.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    // Warm Coil memory & disk cache for every spotlight slide backdrop and ClearLogo immediately
-    LaunchedEffect(spotlight, isLandscape) {
+    // Preload only the settled slide and the next one, size-capped to
+    // the hero box, and never on metered connections. Preloading every
+    // slide at original size burned data/decode for unseen billboards.
+    val settledIndex = pagerState.settledPage.coerceIn(0, itemCount - 1)
+    LaunchedEffect(settledIndex, slides, isLandscape) {
+        if (isMeteredConnection(context)) return@LaunchedEffect
         val imageLoader = SingletonImageLoader.get(context)
-        spotlight.forEach { card ->
-            val (bgUrl, _) = selectHeroImageUrl(card, isLandscape)
-            bgUrl?.takeIf { it.isNotBlank() }?.let { url ->
-                imageLoader.enqueue(
-                    ImageRequest.Builder(context)
-                        .data(url)
-                        .allowHardware(true)
-                        .build(),
-                )
+        val heroWidthPxInt = containerSize.width.coerceAtLeast(1)
+        val heroHeightPxInt = with(density) { heroHeight.roundToPx() }.coerceAtLeast(1)
+        listOf(settledIndex, settledIndex + 1)
+            .filter { it in slides.indices }
+            .forEach { index ->
+                val card = slides[index]
+                val (bgUrl, _) = selectHeroImageUrl(card, isLandscape)
+                bgUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    imageLoader.enqueue(
+                        ImageRequest.Builder(context)
+                            .data(url)
+                            .size(heroWidthPxInt, heroHeightPxInt)
+                            .allowHardware(true)
+                            .build(),
+                    )
+                }
+                card.logoUrl?.takeIf { it.isNotBlank() }?.let { logo ->
+                    imageLoader.enqueue(
+                        ImageRequest.Builder(context)
+                            .data(logo)
+                            .allowHardware(true)
+                            .build(),
+                    )
+                }
             }
-            card.logoUrl?.takeIf { it.isNotBlank() }?.let { logo ->
-                imageLoader.enqueue(
-                    ImageRequest.Builder(context)
-                        .data(logo)
-                        .allowHardware(true)
-                        .build(),
-                )
-            }
-        }
     }
 
     // Read inside graphicsLayer only so vertical scrolling never recomposes Hero slides.
@@ -163,22 +163,8 @@ internal fun HeroSpotlightPager(
         }
     }
 
-    val settledIndex = pagerState.settledPage % itemCount
-    LaunchedEffect(settledIndex, spotlight) {
-        spotlight.getOrNull(settledIndex)?.let(onPageSettled)
-    }
-
-    LaunchedEffect(lifecycleOwner, itemCount, pagerState.isScrollInProgress) {
-        if (itemCount > 1 && !pagerState.isScrollInProgress) {
-            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (true) {
-                    delay(HERO_AUTO_SCROLL_MS)
-                    if (!pagerState.isScrollInProgress) {
-                        pagerState.animateScrollToPage(pagerState.currentPage + 1)
-                    }
-                }
-            }
-        }
+    LaunchedEffect(settledIndex, slides) {
+        slides.getOrNull(settledIndex)?.let(onPageSettled)
     }
 
     Box(
@@ -191,14 +177,13 @@ internal fun HeroSpotlightPager(
             state = pagerState,
             beyondViewportPageCount = 1,
             modifier = Modifier.fillMaxSize(),
-            key = { page -> "${page % itemCount}_${spotlight[page % itemCount].id}" },
+            key = { page -> "${page}_${slides[page].id}" },
         ) { page ->
-            val index = page % itemCount
-            val anime = spotlight[index]
+            val index = page
+            val anime = slides[index]
             val resumeItem = historyByAnimeId[anime.id]
             HeroSpotlightSlide(
                 anime = anime,
-                spotlightIndex = index,
                 isLandscape = isLandscape,
                 isSaved = anime.id in savedAnimeIds,
                 resumeItem = resumeItem,
@@ -228,25 +213,19 @@ internal fun HeroSpotlightPager(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val activeIndex = pagerState.currentPage % itemCount
+                val activeIndex = pagerState.currentPage
                 repeat(itemCount) { index ->
                     val rawDelta = when {
                         index == activeIndex -> pagerState.currentPageOffsetFraction
-                        (activeIndex + 1) % itemCount == index -> pagerState.currentPageOffsetFraction - 1f
-                        (activeIndex - 1 + itemCount) % itemCount == index -> pagerState.currentPageOffsetFraction + 1f
+                        index == activeIndex + 1 -> pagerState.currentPageOffsetFraction - 1f
+                        index == activeIndex - 1 -> pagerState.currentPageOffsetFraction + 1f
                         else -> 1f
                     }.coerceIn(-1f, 1f)
                     val activeFraction = (1f - abs(rawDelta)).coerceIn(0f, 1f)
+                    // Indicator only: 6dp dots were unusable touch
+                    // targets; swiping is the interaction.
                     Box(
                         modifier = Modifier
-                            .clickable {
-                                val targetPage = nearestVirtualPage(
-                                    currentPage = pagerState.currentPage,
-                                    targetIndex = index,
-                                    itemCount = itemCount,
-                                )
-                                coroutineScope.launch { pagerState.animateScrollToPage(targetPage) }
-                            }
                             .clip(CircleShape)
                             .background(AnimaColors.PrimaryAccent)
                             .graphicsLayer { alpha = 0.28f + (0.68f * activeFraction) }
@@ -257,14 +236,6 @@ internal fun HeroSpotlightPager(
             }
         }
     }
-}
-
-private fun nearestVirtualPage(currentPage: Int, targetIndex: Int, itemCount: Int): Int {
-    val currentMod = currentPage % itemCount
-    var diff = targetIndex - currentMod
-    if (diff > itemCount / 2) diff -= itemCount
-    if (diff < -itemCount / 2) diff += itemCount
-    return (currentPage + diff).coerceAtLeast(0)
 }
 
 private fun selectHeroImageUrl(anime: AnimeCard, isLandscape: Boolean): Pair<String?, Boolean> {
@@ -286,7 +257,6 @@ private fun selectHeroImageUrl(anime: AnimeCard, isLandscape: Boolean): Pair<Str
 @Composable
 private fun HeroSpotlightSlide(
     anime: AnimeCard,
-    spotlightIndex: Int,
     isLandscape: Boolean,
     isSaved: Boolean,
     resumeItem: ContinueWatchingItem?,
@@ -307,14 +277,6 @@ private fun HeroSpotlightSlide(
         anime.score?.let { score ->
             val normalized = if (score > 10.0) score / 10.0 else score
             if (normalized > 0.0) String.format(Locale.US, "%.1f", normalized) else null
-        }
-    }
-    val eyebrowLabel = remember(anime.status, anime.format, spotlightIndex) {
-        when {
-            anime.status == AnimeStatus.RELEASING -> "AIRING NOW"
-            anime.format == AnimeFormat.MOVIE -> "FEATURED FILM"
-            spotlightIndex == 0 -> "SPOTLIGHT PICK"
-            else -> "FEATURED SERIES"
         }
     }
 
@@ -389,12 +351,6 @@ private fun HeroSpotlightSlide(
             horizontalAlignment = contentHorizontalAlignment,
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            HeroEyebrowPill(
-                label = eyebrowLabel,
-                isAiring = anime.status == AnimeStatus.RELEASING,
-                hazeState = heroHazeState,
-            )
-
             AnimaTitleLogo(
                 logoUrl = anime.logoUrl,
                 fallbackTitle = anime.displayTitle,
@@ -410,6 +366,7 @@ private fun HeroSpotlightSlide(
             )
 
             HeroMetaLine(
+                isAiring = anime.status == AnimeStatus.RELEASING,
                 format = anime.format,
                 genre = anime.genres.firstOrNull(),
                 year = anime.year,
@@ -446,8 +403,9 @@ private fun HeroSpotlightSlide(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val isUnreleased = anime.status == AnimeStatus.NOT_YET_RELEASED && resumeItem == null
                 Button(
-                    onClick = onWatchClick,
+                    onClick = if (isUnreleased) onDetailsClick else onWatchClick,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AnimaColors.PrimaryAccent,
@@ -459,7 +417,9 @@ private fun HeroSpotlightSlide(
                         .height(48.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_play),
+                        painter = painterResource(
+                            if (isUnreleased) R.drawable.ic_info else R.drawable.ic_play,
+                        ),
                         contentDescription = null,
                         tint = AnimaColors.OnPrimary,
                         modifier = Modifier.size(14.dp),
@@ -469,6 +429,8 @@ private fun HeroSpotlightSlide(
                         text = when {
                             resumeItem?.isUpNext == true -> "Next · Ep ${resumeItem.targetEpisodeNumber}"
                             resumeItem != null -> "Resume Ep ${resumeItem.targetEpisodeNumber}"
+                            isUnreleased -> anime.year?.let { "Coming $it" } ?: "Not Yet Released"
+                            anime.format == AnimeFormat.MOVIE -> "Watch Movie"
                             else -> "Watch Now"
                         },
                         style = MaterialTheme.typography.labelLarge.copy(
@@ -506,7 +468,7 @@ private fun HeroSpotlightSlide(
                     ) {
                         Icon(
                             painter = painterResource(if (isSaved) R.drawable.ic_check else R.drawable.ic_plus),
-                            contentDescription = if (isSaved) "Remove from My List" else "Add to My List",
+                            contentDescription = if (isSaved) "Remove from Library" else "Add to Library",
                             tint = if (isSaved) AnimaColors.PrimaryAccent else AnimaColors.TextPrimary,
                             modifier = Modifier.size(18.dp),
                         )
@@ -540,77 +502,8 @@ private fun HeroSpotlightSlide(
 }
 
 @Composable
-private fun HeroEyebrowPill(
-    label: String,
-    isAiring: Boolean,
-    hazeState: HazeState?,
-) {
-    if (isAiring) {
-        Row(
-            modifier = Modifier
-                .animaGlassSurface(
-                    shape = CircleShape,
-                    hazeState = hazeState,
-                    hazeFactory = ChipGlassHazeFactory,
-                    borderWidth = 0.75.dp,
-                    borderColor = AiringEmerald.copy(alpha = 0.38f),
-                )
-                .padding(horizontal = 11.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(AiringEmerald),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.0.sp,
-                ),
-                color = AiringEmerald,
-                maxLines = 1,
-            )
-        }
-    } else {
-        Row(
-            modifier = Modifier
-                .animaGlassSurface(
-                    shape = CircleShape,
-                    hazeState = hazeState,
-                    hazeFactory = ChipGlassHazeFactory,
-                    borderWidth = 0.75.dp,
-                )
-                .padding(horizontal = 11.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(4.5.dp)
-                    .clip(CircleShape)
-                    .background(AnimaColors.PrimaryAccent.copy(alpha = 0.85f)),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.1.sp,
-                ),
-                color = AnimaColors.TextPrimary.copy(alpha = 0.92f),
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
 private fun HeroMetaLine(
+    isAiring: Boolean,
     format: AnimeFormat,
     genre: String?,
     year: Int?,
@@ -625,6 +518,18 @@ private fun HeroMetaLine(
         horizontalArrangement = Arrangement.spacedBy(7.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (isAiring) {
+            Text(
+                text = "Airing",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = AiringEmerald,
+                maxLines = 1,
+            )
+            HeroMetaDot()
+        }
         if (scoreText != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -724,4 +629,14 @@ private fun HeroMetaDot() {
             .clip(CircleShape)
             .background(AnimaColors.TextMuted.copy(alpha = 0.75f)),
     )
+}
+
+private fun isMeteredConnection(context: Context): Boolean {
+    val connectivityManager =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+    val capabilities = connectivityManager.getNetworkCapabilities(
+        connectivityManager.activeNetwork,
+    ) ?: return false
+    return !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 }

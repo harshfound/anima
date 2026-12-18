@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -34,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.designsystem.theme.AnimaRadius
 import com.anima.app.core.network.CfChallengePrompt
 import kotlinx.coroutines.delay
 
@@ -120,7 +120,7 @@ fun CfChallengeBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(360.dp)
-                    .clip(RoundedCornerShape(12.dp)),
+                    .clip(AnimaRadius.Md),
                 factory = { ctx ->
                     val cookieManager = CookieManager.getInstance()
                     cookieManager.setAcceptCookie(true)

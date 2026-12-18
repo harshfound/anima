@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -41,7 +40,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,51 +85,19 @@ private val topLevelDestinations = listOf(
 )
 
 /**
- * Scroll-aware state for the floating navigation bar.
- * Tracks scroll direction and exposes a label visibility fraction (1 = expanded, 0 = collapsed).
+ * Kept for NavHost compatibility. Labels no longer collapse on scroll:
+ * hiding labels turns recognition into recall and moving targets break
+ * spatial memory. The bar geometry is fixed; scroll does not morph it.
  */
 @Stable
 class AnimaNavBarScrollState {
-    var labelVisibility by mutableFloatStateOf(1f)
-        private set
+    val labelVisibility: Float = 1f
 
-    private var accumulatedDelta = 0f
+    fun expand() = Unit
 
-    fun expand() {
-        labelVisibility = 1f
-        accumulatedDelta = 0f
-    }
+    fun collapse() = Unit
 
-    fun collapse() {
-        labelVisibility = 0f
-        accumulatedDelta = 0f
-    }
-
-    val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            val deltaY = available.y
-            if (deltaY == 0f) return Offset.Zero
-
-            accumulatedDelta += deltaY
-
-            if (accumulatedDelta < -SCROLL_THRESHOLD && labelVisibility != 0f) {
-                labelVisibility = 0f
-                accumulatedDelta = 0f
-            } else if (accumulatedDelta > SCROLL_THRESHOLD && labelVisibility != 1f) {
-                labelVisibility = 1f
-                accumulatedDelta = 0f
-            }
-
-            if (deltaY < 0f && accumulatedDelta > 0f) accumulatedDelta = deltaY
-            if (deltaY > 0f && accumulatedDelta < 0f) accumulatedDelta = deltaY
-
-            return Offset.Zero
-        }
-    }
-
-    companion object {
-        private const val SCROLL_THRESHOLD = 36f
-    }
+    val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {}
 }
 
 @Composable
@@ -165,7 +131,7 @@ fun AnimaBottomBar(
         NavBarStyle.ADAPTIVE -> FloatingJellyBottomBar(
             items = items,
             hazeState = hazeState,
-            targetLabelVisibility = scrollState?.labelVisibility ?: 1f,
+            targetLabelVisibility = 1f,
             glowEnabled = glowEnabled,
             modifier = modifier,
         )
@@ -176,10 +142,12 @@ fun AnimaBottomBar(
             glowEnabled = glowEnabled,
             modifier = modifier,
         )
+        // Compact style historically hid labels; icon+label always wins
+        // over the style preference for recognition.
         NavBarStyle.COMPACT -> FloatingJellyBottomBar(
             items = items,
             hazeState = hazeState,
-            targetLabelVisibility = 0f,
+            targetLabelVisibility = 1f,
             glowEnabled = glowEnabled,
             modifier = modifier,
         )
@@ -223,11 +191,9 @@ private fun FloatingJellyBottomBar(
     val haptics = LocalHapticFeedback.current
     val iconSize = 21.dp
     val labelHeight = jellyTabLabelHeight(items)
-    val trackHeight = maxOf(
-        48.dp + 12.dp * labelFraction,
-        iconSize + labelHeight * labelFraction + 16.dp,
-    )
-    val horizontalPadding = 58.dp - 30.dp * labelFraction
+    // Fixed geometry: 60dp track, constant inset. Targets never move.
+    val trackHeight = 60.dp
+    val horizontalPadding = 28.dp
 
     LaunchedEffect(visualSelectedIndex, items.size) {
         motion.select(visualSelectedIndex)

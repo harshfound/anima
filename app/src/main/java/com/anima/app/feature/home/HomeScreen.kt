@@ -17,8 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -37,7 +39,9 @@ import com.anima.app.core.data.ContinueWatchingItem
 import com.anima.app.core.designsystem.components.MonochromePill
 import com.anima.app.core.designsystem.components.PillTone
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.data.WatchlistStatus
 import com.anima.app.core.model.AnimeCard
+import com.anima.app.core.model.AnimeStatus
 import com.anima.app.core.model.AudioCategory
 import com.anima.app.core.model.CanonicalIds
 import org.koin.androidx.compose.koinViewModel
@@ -55,6 +59,7 @@ fun HomeRoute(
         resumePositionMs: Long?,
     ) -> Unit,
     onExploreRailClick: ((railKey: String) -> Unit)? = null,
+    onOpenExtensions: (() -> Unit)? = null,
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -63,7 +68,16 @@ fun HomeRoute(
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is HomeEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+                is HomeEffect.ShowMessage -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = effect.message,
+                        actionLabel = effect.actionLabel,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        effect.onAction?.invoke()
+                    }
+                }
             }
         }
     }
@@ -79,6 +93,7 @@ fun HomeRoute(
         onRemoveContinueWatching = viewModel::removeContinueWatching,
         onMarkContinueWatchingCompleted = viewModel::markContinueWatchingCompleted,
         onExploreRailClick = onExploreRailClick,
+        onOpenExtensions = onOpenExtensions,
         onAnimeClick = onAnimeClick,
         onWatchClick = onWatchClick,
     )
@@ -97,6 +112,7 @@ fun HomeScreen(
     onRemoveContinueWatching: (ContinueWatchingItem) -> Unit = {},
     onMarkContinueWatchingCompleted: (ContinueWatchingItem) -> Unit = {},
     onExploreRailClick: ((railKey: String) -> Unit)? = null,
+    onOpenExtensions: (() -> Unit)? = null,
     onAnimeClick: (animeId: String, sharedKeyPrefix: String?) -> Unit,
     onWatchClick: (
         animeId: String,
@@ -119,6 +135,41 @@ fun HomeScreen(
     val historyByAnimeId = remember(state.continueWatching) {
         state.continueWatching.associateBy { it.primaryId }
     }
+
+    // Dedupe across hero + rails: a title appears once on Home.
+    // Completed/dropped titles leave discovery rails. Most Popular is
+    // deleted (synonym of Trending/Seasonal popularity sorts).
+    val homeContent = remember(state.feeds, state.watchlistStatuses) {
+        val feeds = state.feeds
+        if (feeds == null) {
+            null
+        } else {
+            val excluded = state.watchlistStatuses
+                .filterValues { it == WatchlistStatus.COMPLETED || it == WatchlistStatus.DROPPED }
+                .keys
+            val seen = mutableSetOf<String>()
+            fun takeUnique(items: List<AnimeCard>): List<AnimeCard> =
+                items.filter { it.id !in excluded && seen.add(it.id) }
+            val hero = feeds.heroSpotlight
+                .filter { it.id !in excluded }
+                .distinctBy { it.id }
+                .take(3)
+                .also { slides -> slides.forEach { seen.add(it.id) } }
+            val rails = listOf(
+                Triple("Trending Now", "trending", takeUnique(feeds.trending)),
+                Triple("Popular This Season", "season", takeUnique(feeds.seasonal)),
+                Triple("Top Rated", "top_rated", takeUnique(feeds.topRated)),
+                Triple("Movies", "movies", takeUnique(feeds.movies)),
+                Triple("Upcoming", "upcoming", takeUnique(feeds.upcoming)),
+            ).filter { it.third.isNotEmpty() }
+            hero to rails
+        }
+    }
+    val heroSpotlight = homeContent?.first.orEmpty()
+    val discoveryRails = homeContent?.second.orEmpty()
+    val hasAnyContent = heroSpotlight.isNotEmpty() ||
+        discoveryRails.isNotEmpty() ||
+        state.continueWatching.isNotEmpty()
 
     Box(
         modifier = Modifier
@@ -154,7 +205,7 @@ fun HomeScreen(
                     )
                 } else {
                     val feeds = state.feeds
-                    if (feeds == null && state.errorMessage != null) {
+                    if (feeds == null && state.errorMessage != null && state.continueWatching.isNotEmpty()) {
                         item(key = "error_state", contentType = "error") {
                             HomeErrorBanner(
                                 message = state.errorMessage,
@@ -163,13 +214,33 @@ fun HomeScreen(
                         }
                     }
 
-                    if (feeds != null && feeds.heroSpotlight.isNotEmpty()) {
+                    if (state.hasStreamSources == false) {
+                        item(key = "no_sources_banner", contentType = "banner") {
+                            HomeNoSourcesBanner(onOpenExtensions = onOpenExtensions)
+                        }
+                    }
+
+                    val fetchedAt = feeds?.fetchedAtEpochMs ?: 0L
+                    val staleAgeMs = System.currentTimeMillis() - fetchedAt
+                    if (feeds != null && fetchedAt > 0L && staleAgeMs > STALE_FEED_THRESHOLD_MS) {
+                        item(key = "stale_cue", contentType = "banner") {
+                            Text(
+                                text = "Updated ${formatFeedAge(staleAgeMs)} ago · Pull to refresh",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AnimaColors.TextSecondary,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                    }
+
+                    if (heroSpotlight.isNotEmpty()) {
                         item(key = "hero_spotlight", contentType = "hero") {
                             HeroSpotlightPager(
-                                spotlight = feeds.heroSpotlight,
+                                spotlight = heroSpotlight,
                                 savedAnimeIds = state.savedAnimeIds,
                                 historyByAnimeId = historyByAnimeId,
                                 listState = listState,
+                                compact = state.continueWatching.isNotEmpty(),
                                 onPageSettled = { anime -> onPrefetchDetail(anime.id, anime.ids) },
                                 onWatchClick = { anime, resumeItem ->
                                     if (resumeItem != null) {
@@ -180,8 +251,14 @@ fun HomeScreen(
                                             AudioCategory.fromWire(resumeItem.category),
                                             if (resumeItem.isUpNext) null else resumeItem.entry.positionMs.takeIf { it > 0L },
                                         )
-                                    } else {
-                                        onWatchClick(anime.id, 1, null, AudioCategory.SUB, null)
+                                    } else if (anime.status != AnimeStatus.NOT_YET_RELEASED) {
+                                        onWatchClick(
+                                            anime.id,
+                                            1,
+                                            null,
+                                            watchCategoryFor(anime, state.preferredCategory),
+                                            null,
+                                        )
                                     }
                                 },
                                 onDetailsClick = { anime ->
@@ -211,36 +288,34 @@ fun HomeScreen(
                         }
                     }
 
-                    if (feeds != null) {
-                        val rails = listOf(
-                            Triple("Trending Now", "trending", feeds.trending),
-                            Triple("Popular This Season", "season", feeds.seasonal),
-                            Triple("Top Rated", "top_rated", feeds.topRated),
-                            Triple("Movies", "movies", feeds.movies),
-                            Triple("Most Popular", "popular", feeds.popular),
-                            Triple("Upcoming", "upcoming", feeds.upcoming),
-                        )
-                        rails.forEach { (title, prefix, items) ->
-                            if (items.isNotEmpty()) {
-                                item(key = "rail_$prefix", contentType = "poster_rail") {
-                                    AnimePosterRail(
-                                        title = title,
-                                        prefix = prefix,
-                                        items = items,
-                                        savedAnimeIds = state.savedAnimeIds,
-                                        showRankBadges = prefix == "trending",
-                                        onSeeAllClick = onExploreRailClick?.let { cb -> { cb(prefix) } },
-                                        onAnimeClick = { anime ->
-                                            onPrefetchDetail(anime.id, anime.ids)
-                                            onAnimeClick(anime.id, prefix)
-                                        },
-                                        onAnimeLongClick = { anime ->
-                                            onPrefetchDetail(anime.id, anime.ids)
-                                            activePosterSheetAnime = anime
-                                        },
-                                    )
-                                }
-                            }
+                    discoveryRails.forEach { (title, prefix, items) ->
+                        item(key = "rail_$prefix", contentType = "poster_rail") {
+                            AnimePosterRail(
+                                title = title,
+                                prefix = prefix,
+                                items = items,
+                                savedAnimeIds = state.savedAnimeIds,
+                                showRankBadges = prefix == "trending",
+                                showScoreBadges = prefix == "top_rated",
+                                onSeeAllClick = onExploreRailClick?.let { cb -> { cb(prefix) } },
+                                onAnimeClick = { anime ->
+                                    onPrefetchDetail(anime.id, anime.ids)
+                                    onAnimeClick(anime.id, prefix)
+                                },
+                                onAnimeLongClick = { anime ->
+                                    onPrefetchDetail(anime.id, anime.ids)
+                                    activePosterSheetAnime = anime
+                                },
+                            )
+                        }
+                    }
+
+                    if (!hasAnyContent && !state.isLoading) {
+                        item(key = "empty_state", contentType = "empty") {
+                            HomeEmptyState(
+                                hasError = state.errorMessage != null,
+                                onRetry = onRefresh,
+                            )
                         }
                     }
                 }
@@ -301,7 +376,15 @@ fun HomeScreen(
                 onAnimeClick(anime.id, null)
             },
             onWatchNow = {
-                onWatchClick(anime.id, 1, null, AudioCategory.SUB, null)
+                if (anime.status != AnimeStatus.NOT_YET_RELEASED) {
+                    onWatchClick(
+                        anime.id,
+                        1,
+                        null,
+                        watchCategoryFor(anime, state.preferredCategory),
+                        null,
+                    )
+                }
             },
             onToggleLibrary = { onToggleSpotlightLibrary(anime) },
         )
@@ -327,6 +410,96 @@ private fun HomeErrorBanner(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyLarge,
+                color = AnimaColors.TextSecondary,
+            )
+            MonochromePill(
+                text = "Retry",
+                tone = PillTone.Selected,
+                onClick = onRetry,
+            )
+        }
+    }
+}
+
+
+private const val STALE_FEED_THRESHOLD_MS = 30L * 60L * 1000L
+
+/** Preferred audio, falling back to SUB when no dub exists for the title. */
+private fun watchCategoryFor(anime: AnimeCard, preferred: AudioCategory): AudioCategory =
+    if (preferred == AudioCategory.DUB && !anime.hasDub) AudioCategory.SUB else preferred
+
+private fun formatFeedAge(ageMs: Long): String {
+    val minutes = ageMs / 60_000L
+    return when {
+        minutes < 60L -> "${minutes.coerceAtLeast(1L)}m"
+        minutes < 24L * 60L -> "${minutes / 60L}h"
+        else -> "${minutes / (24L * 60L)}d"
+    }
+}
+
+@Composable
+private fun HomeNoSourcesBanner(onOpenExtensions: (() -> Unit)?) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 16.dp)
+            .padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "No stream sources installed yet",
+            style = MaterialTheme.typography.titleMedium,
+            color = AnimaColors.TextPrimary,
+        )
+        Text(
+            text = "Browse freely — install a source add-on before you press Watch, " +
+                "or playback will have nothing to play.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = AnimaColors.TextSecondary,
+        )
+        if (onOpenExtensions != null) {
+            MonochromePill(
+                text = "Set up sources",
+                tone = PillTone.Selected,
+                onClick = onOpenExtensions,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeEmptyState(
+    hasError: Boolean,
+    onRetry: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 24.dp, vertical = 80.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = if (hasError) {
+                    "Couldn't load your home feed."
+                } else {
+                    "Nothing here yet."
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = AnimaColors.TextPrimary,
+            )
+            Text(
+                text = if (hasError) {
+                    "Check your connection and try again."
+                } else {
+                    "New and trending anime will appear here once the catalogue loads."
+                },
+                style = MaterialTheme.typography.bodyMedium,
                 color = AnimaColors.TextSecondary,
             )
             MonochromePill(

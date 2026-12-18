@@ -1,6 +1,8 @@
 package com.anima.app.feature.player.landscape
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,6 +148,8 @@ internal fun VerticalMeterHud(
 internal fun HudStatusPill(
     text: String,
     emphasized: Boolean,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -156,8 +160,10 @@ internal fun HudStatusPill(
                 if (emphasized) Color.Transparent else Color.White.copy(alpha = 0.16f),
                 RoundedCornerShape(999.dp),
             )
+            .defaultMinSize(minHeight = if (actionLabel != null) 48.dp else 0.dp)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = text,
@@ -167,5 +173,16 @@ internal fun HudStatusPill(
             ),
             color = if (emphasized) AnimaColors.OnPrimary else AnimaColors.TextPrimary,
         )
+        if (actionLabel != null && onAction != null) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = AnimaColors.TextPrimary,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAction)
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
+            )
+        }
     }
 }

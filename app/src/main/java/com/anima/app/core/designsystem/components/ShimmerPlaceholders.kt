@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.designsystem.theme.AnimaRadius
 
 @Stable
 private class SkeletonAnimation {
@@ -105,7 +106,7 @@ private fun rememberSkeletonProgress(): State<Float> {
 
 @Composable
 fun Modifier.skeleton(
-    shape: Shape = RoundedCornerShape(6.dp),
+    shape: Shape = AnimaRadius.Sm,
 ): Modifier {
     val progress = rememberSkeletonProgress()
     val base = AnimaColors.ShimmerBase
@@ -168,7 +169,7 @@ fun PosterCardShimmer(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .skeleton(RoundedCornerShape(12.dp)),
+                .skeleton(AnimaRadius.Md),
         )
         Spacer(modifier = Modifier.height(8.dp))
         SkeletonBlock(modifier = Modifier.fillMaxWidth(0.84f), height = 14.dp, cornerRadius = 5.dp)
@@ -186,7 +187,7 @@ fun ContinueWatchingShimmer(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .skeleton(RoundedCornerShape(14.dp)),
+                .skeleton(AnimaRadius.Md),
         )
     }
 }
@@ -268,7 +269,7 @@ fun EpisodeRowShimmer(
             modifier = Modifier
                 .width(136.dp)
                 .aspectRatio(16f / 9f)
-                .skeleton(RoundedCornerShape(10.dp)),
+                .skeleton(AnimaRadius.Md),
         )
         Column(
             modifier = Modifier.weight(1f),

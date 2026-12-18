@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -33,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.designsystem.theme.AnimaRadius
 import com.anima.app.core.model.AssOverrideMode
 import com.anima.app.core.model.SubtitleColorOption
 import com.anima.app.core.model.SubtitleFontOption
@@ -68,12 +68,12 @@ fun SubtitleStyleEditor(
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(AnimaRadius.Md)
                         .background(if (selected) AnimaColors.PrimaryAccent else AnimaColors.SurfaceHigh)
                         .border(
                             width = 0.75.dp,
                             color = if (selected) Color.Transparent else AnimaColors.HairlineBorder,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AnimaRadius.Md,
                         )
                         .clickable { onStyleChange(style.copy(font = fontOption)) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -101,12 +101,12 @@ fun SubtitleStyleEditor(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(AnimaRadius.Md)
                         .background(if (selected) AnimaColors.SurfacePressed else AnimaColors.SurfaceHigh)
                         .border(
                             width = if (selected) 1.dp else 0.75.dp,
                             color = if (selected) AnimaColors.PrimaryAccent else AnimaColors.HairlineBorder,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AnimaRadius.Md,
                         )
                         .clickable { onStyleChange(style.copy(color = colorOption)) }
                         .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -198,12 +198,12 @@ private fun AssOverrideSelector(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(AnimaRadius.Md)
                         .background(if (selected) AnimaColors.PrimaryAccent else AnimaColors.SurfaceHigh)
                         .border(
                             width = 0.75.dp,
                             color = if (selected) Color.Transparent else AnimaColors.HairlineBorder,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AnimaRadius.Md,
                         )
                         .clickable { onModeSelected(mode) }
                         .padding(horizontal = 6.dp, vertical = 10.dp),

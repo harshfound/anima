@@ -22,7 +22,9 @@ import com.anima.app.core.playback.StreamBadge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class PlayerStreamSessionCoordinator(
@@ -91,8 +93,13 @@ internal class PlayerStreamSessionCoordinator(
             return
         }
 
-        hydrateDetailMetadataIfMissing(args, seedIds)
-        progressiveResolver.collectProgressiveStreams(args, seedIds, prefs, animePrefs, streamAddons, effectiveSubLang, resumeMs)
+        // Metadata hydration runs in parallel with addon resolution instead
+        // of blocking it for up to 4.5s. Addons launch immediately with seed
+        // IDs; the detail observer keeps UI/episode state fresh as it lands.
+        coroutineScope {
+            launch { hydrateDetailMetadataIfMissing(args, seedIds) }
+            progressiveResolver.collectProgressiveStreams(args, seedIds, prefs, animePrefs, streamAddons, effectiveSubLang, resumeMs)
+        }
     }
 
     private suspend fun hydrateDetailMetadataIfMissing(args: PlayerLaunchArgs, seedIds: CanonicalIds) {

@@ -95,6 +95,7 @@ internal fun PlayerControlsOverlay(
     onSkipActive: () -> Unit,
     onDismissActiveSkip: () -> Unit,
     onSkipForward85s: () -> Unit,
+    onCancelAutoNext: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (uiState.isInPipMode) return
@@ -213,12 +214,7 @@ internal fun PlayerControlsOverlay(
                         onOpenSettings = { onOpenDrawer(PlaybackDrawer.SETTINGS) },
                         onToggleLock = onToggleLock,
                         onCycleAspect = onCycleAspect,
-                        onCycleSpeed = {
-                            val steps = listOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
-                            val curIdx = steps.indexOfFirst { kotlin.math.abs(it - uiState.playbackSpeed) < 0.05f }
-                            val next = steps[(curIdx + 1) % steps.size]
-                            onSelectSpeed(next)
-                        },
+                        onSelectSpeed = onSelectSpeed,
                         onToggleAutoNext = onToggleAutoNext,
                     )
                 }
@@ -305,7 +301,7 @@ internal fun PlayerControlsOverlay(
                             onScrubActiveChanged = onScrubActiveChanged,
                             onSeekCommit = onSeekTo,
                             showTimestamps = false,
-                            touchZoneHeight = 44.dp,
+                            touchZoneHeight = 48.dp,
                             idleTrackHeight = 3.dp,
                             activeTrackHeight = 6.dp,
                             idleThumbDiameter = 11.dp,
@@ -346,7 +342,7 @@ internal fun PlayerControlsOverlay(
                                 fontSize = 12.sp,
                                 secondaryAlpha = 0.62f,
                             )
-                            IconButton(onClick = onToggleFullscreen, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = onToggleFullscreen, modifier = Modifier.size(48.dp)) {
                                 Icon(
                                     imageVector = Icons.Rounded.Fullscreen,
                                     contentDescription = "Fullscreen",
@@ -382,10 +378,10 @@ internal fun PlayerControlsOverlay(
             when (centerState) {
                 CenterPlaybackState.INITIAL_RESOLVING,
                 CenterPlaybackState.SWITCHING_STREAM -> {
-                    val statusText = if (centerState == CenterPlaybackState.SWITCHING_STREAM) {
-                        "Switching stream…"
-                    } else {
-                        "Finding streams…"
+                    val statusText = when {
+                        uiState.waitingForNetwork -> "Waiting for network…"
+                        centerState == CenterPlaybackState.SWITCHING_STREAM -> "Switching stream…"
+                        else -> "Finding streams…"
                     }
                     Column(
                         modifier = Modifier.align(Alignment.Center),
@@ -454,6 +450,7 @@ internal fun PlayerControlsOverlay(
                 onDismissActiveSkip = onDismissActiveSkip,
                 onSkipForward85s = onSkipForward85s,
                 onPlayNextEpisode = onPlayNextEpisode,
+                onCancelAutoNext = onCancelAutoNext,
             )
         }
     }

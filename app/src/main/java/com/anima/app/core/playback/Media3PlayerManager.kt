@@ -135,6 +135,7 @@ class Media3PlayerManager(
         managerScope = managerScope,
         isReleased = { released },
         getCurrentPositionMs = ::currentPlaybackPositionMs,
+        isMeteredConnection = { !bandwidthStore.isCurrentlyUnmeteredWifi() },
     )
 
     private val playerCallbacks = Media3PlayerCallbacks(
@@ -285,9 +286,15 @@ class Media3PlayerManager(
     }
 
     companion object {
-        const val STARTUP_STALL_TIMEOUT_MS = 12_000L
-        const val MID_PLAYBACK_STALL_TIMEOUT_MS = 22_000L
+        const val STARTUP_STALL_TIMEOUT_MS = 5_000L
+        const val MID_PLAYBACK_STALL_TIMEOUT_MS = 8_000L
         const val SWITCH_COOLDOWN_MS = 15_000L
+        /** Hard budget from first candidate prepare to first frame, across all auto candidates. */
+        const val STARTUP_DEADLINE_MS = 15_000L
+        /** Total auto-tried candidates (including the first) before the error card. */
+        const val MAX_AUTO_CANDIDATES = 4
+        /** How long an unvalidated-network flag may suppress failover before we try anyway. */
+        const val NETWORK_SUPPRESSION_CAP_MS = 15_000L
         const val MAX_ASS_RENDER_PIXELS = 1920 * 1080
     }
 }

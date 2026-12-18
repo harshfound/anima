@@ -37,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -156,17 +155,19 @@ internal fun EpisodeHeaderControls(
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             color = AnimaColors.TextSecondary,
                             modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { usePosterCards = !usePosterCards }
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
                         )
                     }
                     if (hasExtraSeasonsSheet) {
                         Row(
                             modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable(onClick = onOpenSeasonPicker)
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
@@ -220,7 +221,7 @@ internal fun EpisodeHeaderControls(
                             val selected = season.isCurrent
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 38.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(if (selected) AnimaColors.PrimaryAccent else Color.White.copy(alpha = 0.08f))
                                     .animaPressScale(
@@ -265,10 +266,11 @@ internal fun EpisodeHeaderControls(
                 if (!activeRangeLabel.isNullOrBlank()) {
                     Row(
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White.copy(alpha = 0.09f))
                             .animaPressScale(pressedScale = 0.95f, onClick = onOpenSeasonPicker)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
@@ -287,10 +289,11 @@ internal fun EpisodeHeaderControls(
                 } else if (mainSeasons.size <= 1 && hasExtraSeasonsSheet) {
                     Row(
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White.copy(alpha = 0.08f))
                             .animaPressScale(pressedScale = 0.95f, onClick = onOpenSeasonPicker)
-                            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            .padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -510,13 +513,6 @@ internal fun CompactEpisodeTile(
     Box(
         modifier = modifier
             .height(48.dp)
-            .alpha(
-                when {
-                    !episode.isReleased -> 0.45f
-                    episode.isWatched && !episode.isInProgress -> 0.62f
-                    else -> 1f
-                },
-            )
             .clip(shape)
             .background(bgColor)
             .then(
@@ -527,19 +523,47 @@ internal fun CompactEpisodeTile(
         Text(
             text = episode.number.toString(),
             style = MaterialTheme.typography.titleSmall,
-            color = AnimaColors.TextPrimary,
+            // Number stays full-contrast; state is carried by markers, not alpha.
+            color = if (episode.isWatched && !episode.isInProgress) {
+                AnimaColors.TextSecondary
+            } else {
+                AnimaColors.TextPrimary
+            },
             maxLines = 1,
             modifier = Modifier.align(Alignment.Center),
         )
 
-        if (!episode.isReleased || episode.isFiller) {
+        // Distinct signals: amber dot = filler, calendar glyph = unreleased.
+        if (episode.isFiller && episode.isReleased) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(5.dp)
-                    .size(5.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(AnimaColors.SemanticFiller),
+            )
+        }
+        if (!episode.isReleased) {
+            Icon(
+                painter = painterResource(R.drawable.ic_calendar),
+                contentDescription = "Episode ${episode.number} not released yet",
+                tint = AnimaColors.TextSecondary,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(11.dp),
+            )
+        }
+        if (episode.isWatched && !episode.isInProgress) {
+            Icon(
+                painter = painterResource(R.drawable.ic_check),
+                contentDescription = "Episode ${episode.number} watched",
+                tint = AnimaColors.SemanticAiring,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+                    .size(11.dp),
             )
         }
 
@@ -550,6 +574,68 @@ internal fun CompactEpisodeTile(
                     .fillMaxWidth(episode.progressFraction)
                     .height(2.dp)
                     .background(AnimaColors.PrimaryAccent),
+            )
+        }
+    }
+}
+
+
+/** Legend for compact grid markers; shown once above the grid. */
+@Composable
+internal fun CompactGridLegend() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(AnimaColors.SemanticFiller),
+            )
+            Text(
+                text = "Filler",
+                style = MaterialTheme.typography.labelSmall,
+                color = AnimaColors.TextSecondary,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_calendar),
+                contentDescription = null,
+                tint = AnimaColors.TextSecondary,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = "Not released",
+                style = MaterialTheme.typography.labelSmall,
+                color = AnimaColors.TextSecondary,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                tint = AnimaColors.SemanticAiring,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = "Watched",
+                style = MaterialTheme.typography.labelSmall,
+                color = AnimaColors.TextSecondary,
             )
         }
     }

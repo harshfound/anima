@@ -38,7 +38,7 @@ internal fun PlaybackSettingsPage(
                 SettingsInsetDivider(hasIcon = false)
                 SettingsValueRow(
                     title = "Preferred Quality",
-                    subtitle = "Target stream resolution when multiple sources exist",
+                    subtitle = "Target resolution when multiple sources exist. Higher uses more data.",
                     valueText = preferences.preferredQuality,
                     onClick = { showQualitySheet = true },
                 )
@@ -57,14 +57,14 @@ internal fun PlaybackSettingsPage(
             SettingsGroupCard {
                 SettingsSwitchRow(
                     title = "Auto-Play Next Episode",
-                    subtitle = "Start the next episode automatically when playback ends",
+                    subtitle = "Start the next episode automatically when playback ends. You can cancel in the player.",
                     checked = preferences.autoPlayNext,
                     onCheckedChange = onAutoPlayNextChange,
                 )
                 SettingsInsetDivider(hasIcon = false)
                 SettingsSwitchRow(
                     title = "Auto-Skip Intro",
-                    subtitle = "Skip opening themes automatically using AniSkip",
+                    subtitle = "Skip opening themes automatically using AniSkip. Off shows a Skip button instead.",
                     checked = preferences.autoSkipIntro,
                     onCheckedChange = onAutoSkipIntroChange,
                 )
@@ -96,9 +96,9 @@ internal fun PlaybackSettingsPage(
         SettingsOptionSheet(
             title = "Preferred Quality",
             options = listOf(
-                SettingsOption("4K", "4K (2160p)", "Highest bitrate & sharpness"),
-                SettingsOption("1080p", "Full HD (1080p)", "Balanced quality and speed"),
-                SettingsOption("720p", "HD (720p)", "Lower bandwidth usage"),
+                SettingsOption("4K", "4K (2160p)", "Highest data use"),
+                SettingsOption("1080p", "Full HD (1080p)", "Higher data use"),
+                SettingsOption("720p", "HD (720p)", "Lower data use"),
                 SettingsOption("Auto", "Auto", "Select best available automatically"),
             ),
             selectedValue = preferences.preferredQuality,

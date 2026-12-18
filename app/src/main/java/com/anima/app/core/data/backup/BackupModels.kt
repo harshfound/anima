@@ -64,6 +64,7 @@ data class BackupPreferences(
     val showAdultContent: Boolean = false,
     val navBarStyle: String = "floating",
     val wifiOnlyDownloads: Boolean = false,
+    /** Kept for schema compatibility; always exported/restored empty. Secrets never enter backups. */
     val tmdbApiKey: String = "",
     val customRepoUrls: List<String> = emptyList(),
     val disabledAddonIds: Set<String> = emptySet(),

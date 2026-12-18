@@ -45,13 +45,17 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,7 +112,7 @@ internal fun PlayerTopBarContent(
     onOpenSettings: () -> Unit,
     onToggleLock: () -> Unit = {},
     onCycleAspect: () -> Unit = {},
-    onCycleSpeed: () -> Unit = {},
+    onSelectSpeed: (Float) -> Unit = {},
     onToggleAutoNext: () -> Unit = {},
 ) {
     Row(
@@ -180,7 +184,7 @@ internal fun PlayerTopBarContent(
             Spacer(Modifier.width(12.dp))
             Row(
                 modifier = Modifier
-                    .height(40.dp)
+                    .height(48.dp)
                     .clip(CircleShape)
                     .background(Color(0xD9121212))
                     .border(0.75.dp, Color.White.copy(alpha = 0.12f), CircleShape),
@@ -204,9 +208,9 @@ internal fun PlayerTopBarContent(
                     )
                 }
                 CapsuleHairlineDivider()
-                BareTopTextButton(
-                    text = formatPlaybackSpeed(uiState.playbackSpeed),
-                    onClick = onCycleSpeed,
+                SpeedMenuButton(
+                    currentSpeed = uiState.playbackSpeed,
+                    onSelectSpeed = onSelectSpeed,
                 )
                 CapsuleHairlineDivider()
                 BareTopIconButton(onClick = onOpenSettings) {
@@ -219,7 +223,7 @@ internal fun PlayerTopBarContent(
                 }
             }
         } else {
-            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.ArrowBackIosNew,
                     contentDescription = "Back",
@@ -244,7 +248,7 @@ internal fun PlayerTopBarContent(
                 val haptic = LocalHapticFeedback.current
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -259,7 +263,7 @@ internal fun PlayerTopBarContent(
                     PortraitAutoNextToggle(checked = uiState.autoPlayNext)
                 }
                 if (isPipSupported) {
-                    IconButton(onClick = onEnterPip, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onEnterPip, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.PictureInPictureAlt,
                             contentDescription = "Picture in picture",
@@ -269,7 +273,7 @@ internal fun PlayerTopBarContent(
                     }
                 }
                 val subsActive = uiState.activeSubtitleId != PlayerUiState.SUBTITLE_OFF_ID
-                IconButton(onClick = onOpenAudioSubs, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onOpenAudioSubs, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (subsActive) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
                         contentDescription = "Subtitles",
@@ -277,7 +281,7 @@ internal fun PlayerTopBarContent(
                         modifier = Modifier.size(21.dp),
                     )
                 }
-                IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
                         contentDescription = "Settings",
@@ -355,7 +359,7 @@ private fun BareTopIconButton(
     )
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -377,7 +381,7 @@ private fun BareTopTextButton(
     )
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -391,6 +395,37 @@ private fun BareTopTextButton(
             ),
             color = Color.White,
         )
+    }
+}
+
+@Composable
+private fun SpeedMenuButton(
+    currentSpeed: Float,
+    onSelectSpeed: (Float) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        BareTopTextButton(
+            text = formatPlaybackSpeed(currentSpeed),
+            onClick = { expanded = true },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f).forEach { speed ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = formatPlaybackSpeed(speed) + if (kotlin.math.abs(speed - currentSpeed) < 0.01f) "  ✓" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectSpeed(speed)
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+        }
     }
 }
 
@@ -443,7 +478,7 @@ internal fun LandscapeBottomActionRow(
 
             Row(
                 modifier = Modifier
-                    .height(36.dp)
+                    .height(48.dp)
                     .clip(CircleShape)
                     .background(Color(0xE0141414))
                     .border(0.75.dp, Color.White.copy(alpha = 0.12f), CircleShape)
@@ -484,7 +519,7 @@ internal fun LandscapeBottomActionRow(
         ) {
             Row(
                 modifier = Modifier
-                    .height(36.dp)
+                    .height(48.dp)
                     .clip(CircleShape)
                     .background(Color(0xE0141414))
                     .border(0.75.dp, Color.White.copy(alpha = 0.12f), CircleShape)
@@ -513,7 +548,7 @@ internal fun LandscapeBottomActionRow(
             val nextAlpha = if (hasNextEpisode) 1f else 0.35f
             Row(
                 modifier = Modifier
-                    .height(36.dp)
+                    .height(48.dp)
                     .clip(CircleShape)
                     .background(Color(0xE0141414))
                     .border(0.75.dp, Color.White.copy(alpha = if (hasNextEpisode) 0.12f else 0.06f), CircleShape)
@@ -552,9 +587,11 @@ internal fun FloatingSkipAndUpNextRow(
     onDismissActiveSkip: () -> Unit,
     onSkipForward85s: () -> Unit,
     onPlayNextEpisode: () -> Unit,
+    onCancelAutoNext: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
-    val pillHeight = if (isLandscape) 38.dp else 32.dp
+    val pillHeight = 48.dp
+    val progress by progressFlow.collectAsStateWithLifecycle()
     val labelSize = if (isLandscape) 13.sp else 12.sp
 
     Row(
@@ -570,8 +607,14 @@ internal fun FloatingSkipAndUpNextRow(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
                 label = "skip_press",
             )
-            val isAutoSkip = (activeSkip.kind == com.anima.app.core.model.SkipKind.INTRO && uiState.autoSkipIntro) ||
-                (activeSkip.kind == com.anima.app.core.model.SkipKind.OUTRO && uiState.autoSkipOutro)
+            val isAutoSkip = when (activeSkip.kind) {
+                com.anima.app.core.model.SkipKind.INTRO,
+                com.anima.app.core.model.SkipKind.MIXED_INTRO ->
+                    uiState.autoSkipIntro && uiState.episodeNumber > 1
+                com.anima.app.core.model.SkipKind.OUTRO,
+                com.anima.app.core.model.SkipKind.MIXED_OUTRO -> uiState.autoSkipOutro
+                else -> false
+            }
             val countdownProgress = remember(activeSkip) { Animatable(0f) }
             LaunchedEffect(activeSkip, isAutoSkip) {
                 if (isAutoSkip) {
@@ -627,10 +670,24 @@ internal fun FloatingSkipAndUpNextRow(
                         tint = Color.White,
                         modifier = Modifier.size(if (isLandscape) 18.dp else 16.dp),
                     )
+                    if (isAutoSkip) {
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = labelSize,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clickable(role = Role.Button, onClick = onDismissActiveSkip)
+                                .padding(horizontal = 6.dp, vertical = 14.dp),
+                        )
+                    }
                 }
             }
             Spacer(Modifier.width(8.dp))
-        } else if (showFallback85s && uiState.skipMarkers.isEmpty() && uiState.activeStream != null) {
+        } else if (showFallback85s && uiState.skipMarkers.isEmpty() && uiState.activeStream != null && progress.positionMs < 120_000L) {
             Row(
                 modifier = Modifier
                     .height(pillHeight)
@@ -668,7 +725,9 @@ internal fun FloatingSkipAndUpNextRow(
             progressFlow = progressFlow,
             hasNextEpisode = uiState.hasNextEpisode,
             nextEpisodeNumber = uiState.episodeNumber + 1,
+            autoPlayEnabled = uiState.autoPlayNext && !uiState.autoNextCancelled,
             onPlayNext = onPlayNextEpisode,
+            onCancelAutoNext = onCancelAutoNext,
         )
     }
 }
@@ -678,7 +737,9 @@ internal fun UpNextCountdownPill(
     progressFlow: StateFlow<PlaybackProgressState>,
     hasNextEpisode: Boolean,
     nextEpisodeNumber: Int,
+    autoPlayEnabled: Boolean = true,
     onPlayNext: () -> Unit,
+    onCancelAutoNext: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (!hasNextEpisode) return
@@ -690,25 +751,27 @@ internal fun UpNextCountdownPill(
     val sec = (remainingMs / 1000L).coerceIn(1L, 15L)
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(Color(0xE6141418))
             .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
-            .clickable(role = Role.Button, onClick = onPlayNext)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Ep $nextEpisodeNumber in ${sec}s",
+            text = if (autoPlayEnabled) "Ep $nextEpisodeNumber in ${sec}s" else "Next: Ep $nextEpisodeNumber",
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),
             color = AnimaColors.TextPrimary,
         )
         Box(
             modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(AnimaColors.PrimaryAccent)
-                .padding(horizontal = 9.dp, vertical = 3.dp),
+                .clickable(role = Role.Button, onClick = onPlayNext)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 Icon(
@@ -719,6 +782,17 @@ internal fun UpNextCountdownPill(
                 )
                 Text("Play", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AnimaColors.OnPrimary)
             }
+        }
+        if (autoPlayEnabled) {
+            Text(
+                text = "Cancel",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(role = Role.Button, onClick = onCancelAutoNext)
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
+            )
         }
     }
 }

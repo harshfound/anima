@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,6 +50,8 @@ internal fun CardlessEpisodeRow(
     episode: MergedEpisode,
     fallbackThumbnail: String?,
     download: DownloadEntity?,
+    spoilerHidden: Boolean = false,
+    onRevealSpoiler: () -> Unit = {},
     modifier: Modifier = Modifier,
     onPlayClick: () -> Unit,
     onDownloadClick: () -> Unit,
@@ -60,9 +63,10 @@ internal fun CardlessEpisodeRow(
     onShareEpisode: () -> Unit,
 ) {
     val progress = episode.progressFraction
-    val contentAlpha = when {
-        !episode.isReleased -> 0.56f
-        episode.isWatched && !episode.isInProgress -> 0.58f
+    // Dimming applies to artwork only; text always renders at full contrast.
+    val artworkAlpha = when {
+        !episode.isReleased -> 0.55f
+        episode.isWatched && !episode.isInProgress -> 0.65f
         else -> 1f
     }
     var menuExpanded by remember(episode.id) { mutableStateOf(false) }
@@ -71,7 +75,6 @@ internal fun CardlessEpisodeRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(contentAlpha)
             .clickable(onClick = onPlayClick)
             .padding(start = 16.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.Top,
@@ -81,6 +84,8 @@ internal fun CardlessEpisodeRow(
             episode = episode,
             fallbackThumbnail = fallbackThumbnail,
             progress = progress,
+            artworkAlpha = artworkAlpha,
+            spoilerHidden = spoilerHidden,
         )
 
         Column(
@@ -90,7 +95,11 @@ internal fun CardlessEpisodeRow(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "${episode.number}. ${episode.displayTitle}",
+                text = if (spoilerHidden) {
+                    "${episode.number}. Episode ${episode.number} · Tap title to reveal"
+                } else {
+                    "${episode.number}. ${episode.displayTitle}"
+                },
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
@@ -99,7 +108,15 @@ internal fun CardlessEpisodeRow(
                 color = AnimaColors.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 12.dp),
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .then(
+                        if (spoilerHidden) {
+                            Modifier.clickable(onClick = onRevealSpoiler)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
 
             Row(
@@ -158,6 +175,8 @@ private fun EpisodeThumbnail(
     episode: MergedEpisode,
     fallbackThumbnail: String?,
     progress: Float,
+    artworkAlpha: Float,
+    spoilerHidden: Boolean,
 ) {
     val thumbShape = RoundedCornerShape(8.dp)
     Box(
@@ -170,10 +189,31 @@ private fun EpisodeThumbnail(
     ) {
         AnimaAsyncImage(
             url = episode.thumbnail ?: fallbackThumbnail,
-            contentDescription = episode.displayTitle,
+            contentDescription = if (spoilerHidden) {
+                "Episode ${episode.number} thumbnail hidden to avoid spoilers"
+            } else {
+                episode.displayTitle
+            },
             exactSize = true,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(artworkAlpha)
+                .then(if (spoilerHidden) Modifier.blur(18.dp) else Modifier),
         )
+        if (spoilerHidden) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Spoiler hidden",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = AnimaColors.TextPrimary,
+                )
+            }
+        }
 
         Box(
             modifier = Modifier

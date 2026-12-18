@@ -399,7 +399,7 @@ private fun SettingsRootContent(
 ) {
     val prefs = state.preferences
     val navSummary = if (prefs.navBarStyle != NavBarStyle.DOCKED) {
-        "${prefs.navBarStyle.displayLabel} · Glow ${if (prefs.navBarGlowEnabled) "On" else "Off"}"
+        "${prefs.navBarStyle.displayLabel} · Highlight ${if (prefs.navBarGlowEnabled) "On" else "Off"}"
     } else {
         prefs.navBarStyle.displayLabel
     }
@@ -413,7 +413,7 @@ private fun SettingsRootContent(
         if (prefs.preferLibassSubtitles) " · ASS On" else ""
     val tmdbSummary = when {
         prefs.tmdbApiKey.isNotBlank() -> "TMDB Configured"
-        BuildConfig.TMDB_API_KEY.isNotBlank() -> "Bundled TMDB Key"
+        BuildConfig.TMDB_API_KEY.isNotBlank() -> "Built-in TMDB Key"
         else -> "AniZip + Metahub"
     }
     val storageSummary = "${if (prefs.wifiOnlyDownloads) "Wi-Fi Only" else "Any Network"} · " +
@@ -604,7 +604,7 @@ private fun SettingsRootContent(
                         if (showAbout) {
                             SettingsNavRow(
                                 title = "About Anima",
-                                subtitle = "v${BuildConfig.VERSION_NAME} · Pure OLED Cinema",
+                                subtitle = "Version ${BuildConfig.VERSION_NAME}",
                                 iconRes = R.drawable.ic_info,
                                 onClick = { onOpenPage(SettingsSubPage.About) },
                             )

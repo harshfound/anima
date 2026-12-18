@@ -44,6 +44,7 @@ internal class Media3SourcePreparer(
     private val managerScope: CoroutineScope,
     private val isReleased: () -> Boolean,
     private val getCurrentPositionMs: () -> Long,
+    private val isMeteredConnection: () -> Boolean = { false },
 ) {
     private var currentTitle: String = ""
     private var activeLoopbackStreamId: String? = null
@@ -138,7 +139,7 @@ internal class Media3SourcePreparer(
             .setMediaMetadata(MediaMetadata.Builder().setTitle(currentTitle).build())
             .setSubtitleConfigurations(subtitleConfigs)
             .build()
-        prepareConfiguredMediaItem(syntheticSource, mediaItem, disableText, failoverCoordinator.lastKnownValidPositionMs)
+        prepareConfiguredMediaItem(syntheticSource, mediaItem, disableText, failoverCoordinator.lastKnownValidPositionMs, applyMeteredCap = false)
         return syntheticSource
     }
 
@@ -176,6 +177,7 @@ internal class Media3SourcePreparer(
         subtitleController.activeIsDubMode = isDubMode
         subtitleController.selectedExternalSubtitleOverride = null
         val resumeMs = if (preservePosition) getCurrentPositionMs() else 0L
+        failoverCoordinator.beginManualSwitch()
         failoverCoordinator.failedKeys.remove(StreamSelector.streamIdentityKey(source))
         failoverCoordinator.sameServerRefreshAttemptedKeys.remove(StreamSelector.streamIdentityKey(source))
         subtitleController.hasSelectedInitialSubtitle = false
@@ -234,6 +236,7 @@ internal class Media3SourcePreparer(
         subtitleController.resetStateForNewMedia(subtitles, preferLibass, preferredSubLang, isDubMode, subtitlesDisabledByUser, subtitleStyle)
         failoverCoordinator.failedKeys.clear()
         failoverCoordinator.sameServerRefreshAttemptedKeys.clear()
+        failoverCoordinator.beginNewMediaSession()
         currentTitle = title
         failoverCoordinator.lastKnownValidPositionMs = startPositionMs.coerceAtLeast(0L)
     }
@@ -243,6 +246,7 @@ internal class Media3SourcePreparer(
         mediaItem: MediaItem,
         disableText: Boolean,
         startPositionMs: Long,
+        applyMeteredCap: Boolean = true,
     ) {
         if (disableText) subtitleController.hasSelectedInitialSubtitle = true
         failoverCoordinator.resetStallTracker()
@@ -264,6 +268,17 @@ internal class Media3SourcePreparer(
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .setPreferredAudioLanguage(if (subtitleController.activeIsDubMode) "en" else "ja")
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, disableText)
+            .apply {
+                // Balanced quality on metered data: never ABR to 4K on mobile
+                // data. An explicit manual quality pick clears this cap.
+                if (applyMeteredCap && isMeteredConnection()) {
+                    setMaxVideoSize(METERED_MAX_WIDTH, METERED_MAX_HEIGHT)
+                    setMaxVideoBitrate(METERED_MAX_BITRATE_BPS)
+                } else {
+                    setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+                    setMaxVideoBitrate(Int.MAX_VALUE)
+                }
+            }
             .build()
 
         exoPlayer.setMediaItem(mediaItem, startPositionMs.coerceAtLeast(0L))
@@ -271,3 +286,7 @@ internal class Media3SourcePreparer(
         exoPlayer.playWhenReady = true
     }
 }
+
+private const val METERED_MAX_WIDTH = 1280
+private const val METERED_MAX_HEIGHT = 720
+private const val METERED_MAX_BITRATE_BPS = 2_500_000

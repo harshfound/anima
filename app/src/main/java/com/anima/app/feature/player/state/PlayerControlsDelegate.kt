@@ -16,7 +16,6 @@ import com.anima.app.core.subtitle.SubtitleEngine
 import com.anima.app.core.playback.SubtitleOption
 import com.anima.app.core.playback.VideoQualityOption
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -24,7 +23,6 @@ import kotlinx.coroutines.launch
 internal class PlayerControlsDelegate(
     private val session: PlayerSessionData,
     private val uiState: MutableStateFlow<PlayerUiState>,
-    private val effects: Channel<PlayerEffect>,
     private val playerManager: Media3PlayerManager,
     private val preferencesStore: UserPreferencesStore,
     private val downloadStore: AnimaDownloadStore?,
@@ -69,7 +67,7 @@ internal class PlayerControlsDelegate(
             onShowBanner("Audio: ${option.label}")
         }.onFailure { err ->
             log.w(err) { "Audio selection failed for ${option.label}" }
-            effects.trySend(PlayerEffect.ShowToast("Unable to switch audio track"))
+            onShowBanner("Couldn't switch audio track")
         }
         uiState.update { it.copy(activeDrawer = PlaybackDrawer.NONE) }
     }
@@ -210,7 +208,7 @@ internal class PlayerControlsDelegate(
     fun selectQuality(option: VideoQualityOption) {
         runCatching { playerManager.selectQuality(option) }.onFailure { err ->
             log.w(err) { "Quality switch failed for ${option.label}" }
-            effects.trySend(PlayerEffect.ShowToast("Unable to switch quality"))
+            onShowBanner("Couldn't switch quality")
         }
         uiState.update { it.copy(activeDrawer = PlaybackDrawer.NONE) }
     }
@@ -230,7 +228,7 @@ internal class PlayerControlsDelegate(
             playerManager.selectSubtitle(option)
         }.onFailure { err ->
             log.w(err) { "Subtitle switch failed for ${option.label}" }
-            effects.trySend(PlayerEffect.ShowToast("Unable to switch subtitle track"))
+            onShowBanner("Couldn't switch subtitle track")
         }
         uiState.update { it.copy(activeDrawer = PlaybackDrawer.NONE) }
     }
@@ -248,7 +246,7 @@ internal class PlayerControlsDelegate(
             onShowBanner("Loaded ${displayName ?: "local subtitles"}")
         }.onFailure { err ->
             log.w(err) { "Local subtitle load failed" }
-            effects.trySend(PlayerEffect.ShowToast("Unable to load subtitle file"))
+            onShowBanner("Couldn't load that subtitle file")
         }
         uiState.update { it.copy(activeDrawer = PlaybackDrawer.NONE) }
     }

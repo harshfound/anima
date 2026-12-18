@@ -41,6 +41,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -72,8 +75,8 @@ internal fun DetailsCinemaHero(
     activeSeasonDetail: AnimeMeta?,
     franchiseTitle: String?,
     activeSeasonShortLabel: String?,
-    primaryEpisodeNumber: Int,
-    hasWatchHistory: Boolean,
+    ctaLabel: String,
+    ctaPlayable: Boolean,
     backgroundMode: DetailsBackgroundMode,
     atmosphericTint: Color,
     backdropParallaxProvider: () -> Float,
@@ -81,11 +84,11 @@ internal fun DetailsCinemaHero(
     savedLabel: String?,
     isSynopsisExpanded: Boolean,
     onHeroHeightMeasured: (Int) -> Unit,
+    onHeroCtaBottomMeasured: (Int) -> Unit,
     onPlayClick: () -> Unit,
     onToggleSynopsis: () -> Unit,
     onLibraryClick: () -> Unit,
     onLibraryLongClick: () -> Unit,
-    onDownloadAllClick: () -> Unit,
     onMoreInfoClick: () -> Unit,
     onShareClick: () -> Unit,
     onTrailerClick: (() -> Unit)?,
@@ -98,6 +101,18 @@ internal fun DetailsCinemaHero(
     val heroHeight = if (isLandscape) 330.dp else (screenHeightDp * 0.48f).dp.coerceIn(360.dp, 450.dp)
     val heroHeightPx = with(density) { heroHeight.roundToPx() }
     LaunchedEffect(heroHeightPx) { onHeroHeightMeasured(heroHeightPx) }
+    var heroRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var heroCtaCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    LaunchedEffect(heroRootCoords, heroCtaCoords) {
+        val root = heroRootCoords
+        val cta = heroCtaCoords
+        if (root != null && cta != null && root.isAttached && cta.isAttached) {
+            val bottomPx = (cta.positionInWindow().y - root.positionInWindow().y + cta.size.height)
+                .toInt()
+                .coerceAtLeast(0)
+            if (bottomPx > 0) onHeroCtaBottomMeasured(bottomPx)
+        }
+    }
 
     val usableBanner = remember(detail.banner) {
         detail.banner?.takeIf { !it.contains("/anime/banner/", ignoreCase = true) }
@@ -127,7 +142,9 @@ internal fun DetailsCinemaHero(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { heroRootCoords = it },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -229,20 +246,12 @@ internal fun DetailsCinemaHero(
                 scoreText = scoreText,
             )
 
-            val ctaEpLabel = if (!activeSeasonShortLabel.isNullOrBlank()) {
-                val shortSeason = activeSeasonShortLabel.replace("Season ", "S", ignoreCase = true)
-                if (hasWatchHistory) "Resume $shortSeason · E$primaryEpisodeNumber"
-                else "Watch $shortSeason · E$primaryEpisodeNumber"
-            } else {
-                if (hasWatchHistory) "Resume Episode $primaryEpisodeNumber"
-                else "Watch Episode $primaryEpisodeNumber"
-            }
-
             Button(
                 onClick = onPlayClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .height(50.dp)
+                    .onGloballyPositioned { heroCtaCoords = it },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = AnimaColors.PrimaryAccent,
                     contentColor = AnimaColors.OnPrimary,
@@ -251,14 +260,18 @@ internal fun DetailsCinemaHero(
                 contentPadding = PaddingValues(horizontal = 24.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_play),
+                    painter = painterResource(
+                        if (ctaPlayable) R.drawable.ic_play else R.drawable.ic_calendar,
+                    ),
                     contentDescription = null,
                     tint = AnimaColors.OnPrimary,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = ctaEpLabel,
+                    text = ctaLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
@@ -281,12 +294,8 @@ internal fun DetailsCinemaHero(
                     onLongClick = onLibraryLongClick,
                     modifier = Modifier.weight(1f),
                 )
-                HeroCircleAction(
-                    iconRes = R.drawable.ic_download,
-                    label = "Download",
-                    onClick = onDownloadAllClick,
-                    modifier = Modifier.weight(1f),
-                )
+                // Fixed slots: actions never move between titles. Download All
+                // lives in the episode toolbar (and sticky bar), not here.
                 if (onTrailerClick != null) {
                     HeroCircleAction(
                         iconRes = R.drawable.ic_play,
@@ -294,6 +303,8 @@ internal fun DetailsCinemaHero(
                         onClick = onTrailerClick,
                         modifier = Modifier.weight(1f),
                     )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
                 HeroCircleAction(
                     iconRes = R.drawable.ic_info,
@@ -325,7 +336,6 @@ internal fun DetailsCinemaHero(
             EditorialQuickSpecsLedger(
                 detail = activeMeta,
                 fallbackDetail = detail,
-                onMoreInfoClick = onMoreInfoClick,
             )
         }
     }
@@ -369,7 +379,7 @@ private fun ExpandableSynopsisBlock(
             Row(
                 modifier = Modifier
                     .padding(top = 6.dp)
-                    .heightIn(min = 28.dp),
+                    .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -399,7 +409,6 @@ private fun ExpandableSynopsisBlock(
 private fun EditorialQuickSpecsLedger(
     detail: AnimeMeta,
     fallbackDetail: AnimeMeta,
-    onMoreInfoClick: () -> Unit,
 ) {
     val primaryStudios = remember(detail.studios, fallbackDetail.studios) {
         val list = detail.studios.ifEmpty { fallbackDetail.studios }
@@ -450,7 +459,6 @@ private fun EditorialQuickSpecsLedger(
             .clip(RoundedCornerShape(14.dp))
             .background(Color.White.copy(alpha = 0.06f))
             .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
-            .clickable(onClick = onMoreInfoClick)
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         rows.forEachIndexed { idx, (label, value) ->

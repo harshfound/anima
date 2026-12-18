@@ -240,6 +240,7 @@ private fun AnimaNavDisplay(
                         backStack.add(AnimaRoute.Player(animeId, epNum, epId, category, resumeMs))
                     },
                     onExploreRailClick = onExploreRailClick,
+                    onOpenExtensions = { backStack.add(AnimaRoute.Extensions()) },
                 )
             }
             entry<AnimaRoute.Schedule> {

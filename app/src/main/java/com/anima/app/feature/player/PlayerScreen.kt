@@ -162,6 +162,8 @@ fun PlayerRoute(
                 context.startActivity(Intent.createChooser(shareIntent, "Share Episode"))
             },
             onRetry = viewModel::retry,
+            onCancelAutoNext = viewModel::cancelAutoNext,
+            onBannerAction = viewModel::onBannerAction,
             onNavigateToExtensions = onNavigateToExtensions,
         )
     }

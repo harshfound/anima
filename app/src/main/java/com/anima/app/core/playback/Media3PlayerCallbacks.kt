@@ -79,7 +79,7 @@ internal class Media3PlayerCallbacks(
     }
 
     override fun onRenderedFirstFrame() {
-        failoverCoordinator.firstFrameRendered = true
+        failoverCoordinator.onFirstFrameRendered()
         snapshot.update { it.copy(waitingForNetwork = false, errorMessage = null) }
     }
 

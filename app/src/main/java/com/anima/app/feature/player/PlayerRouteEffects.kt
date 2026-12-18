@@ -7,7 +7,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,9 +66,6 @@ internal fun PlayerRouteSideEffects(
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is PlayerEffect.ShowToast -> {
-                    Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
-                }
                 PlayerEffect.NavigateBack -> onBack()
                 PlayerEffect.EnterPip -> activity?.let {
                     PipHelper.enterPip(it, uiState.videoAspectRatio)

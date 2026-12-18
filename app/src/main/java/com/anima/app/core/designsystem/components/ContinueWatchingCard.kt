@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.anima.app.R
 import com.anima.app.core.data.ContinueWatchingItem
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.designsystem.theme.AnimaRadius
 import com.anima.app.core.designsystem.theme.animaCombinedPressScale
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -49,7 +49,7 @@ fun ContinueWatchingCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     val entry = item.entry
-    val shape = RoundedCornerShape(14.dp)
+    val shape = AnimaRadius.Md
     val progress = item.progressFraction
     val cardHazeState = rememberHazeState()
 
@@ -129,7 +129,7 @@ fun ContinueWatchingCard(
             Text(
                 text = "EP ${item.targetEpisodeNumber} · ${item.category.uppercase()}",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.4.sp,
                 ),
@@ -167,7 +167,7 @@ fun ContinueWatchingCard(
             Text(
                 text = statusBadgeText,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.3.sp,
                 ),
@@ -206,7 +206,7 @@ fun ContinueWatchingCard(
                     Text(
                         text = episodeSubtitle,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                         ),
                         color = AnimaColors.TextSecondary,
@@ -236,14 +236,14 @@ fun ContinueWatchingCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(AnimaRadius.Full)
                         .background(Color.White.copy(alpha = 0.24f)),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(AnimaRadius.Full)
                             .background(AnimaColors.PrimaryAccent),
                     )
                 }

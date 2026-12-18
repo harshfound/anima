@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.anima.app.core.data.CatalogRepository
 import com.anima.app.core.data.MergedEpisode
 import com.anima.app.core.data.SeasonGraphBuilder
+import com.anima.app.core.data.WatchHistoryEntity
 import com.anima.app.core.data.WatchlistStatus
 import com.anima.app.core.datastore.UserPreferencesStore
 import com.anima.app.core.engine.AddonRepository
@@ -15,6 +16,7 @@ import com.anima.app.core.model.DownloadStatus
 import com.anima.app.core.download.AnimaDownloadStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +48,25 @@ class DetailsViewModel(
     private var downloadPickerJob: Job? = null
     private var seasonGraphJob: Job? = null
     private var lastSeasonGraphKey: String? = null
+
+    // Snackbar Undo plumbing: snapshots keyed by the id sent in the effect.
+    private var undoCounter = 0L
+    private val pendingUndos = LinkedHashMap<Long, suspend () -> Unit>()
+    private val pendingDeleteJobs = mutableMapOf<Int, Job>()
+
+    fun undoAction(undoId: Long) {
+        val action = pendingUndos.remove(undoId) ?: return
+        viewModelScope.launch { action() }
+    }
+
+    private fun showUndoableMessage(message: String, undo: suspend () -> Unit) {
+        val undoId = ++undoCounter
+        pendingUndos[undoId] = undo
+        while (pendingUndos.size > 8) {
+            pendingUndos.remove(pendingUndos.keys.first())
+        }
+        _effects.trySend(DetailsEffect.ShowMessage(message, undoId = undoId))
+    }
 
     init {
         viewModelScope.launch {
@@ -273,15 +294,21 @@ class DetailsViewModel(
 
     fun toggleWatchlist() {
         val detail = _state.value.detail ?: return
-        val currentlySaved = _state.value.watchlistStatus != null
+        val previousStatus = _state.value.watchlistStatus
+        val primaryId = _state.value.resolvedIds?.primary ?: _state.value.animeId
+        val merged = _state.value.resolvedIds?.let { detail.copy(ids = it) } ?: detail
         viewModelScope.launch {
-            if (currentlySaved) {
-                catalogRepository.removeFromWatchlist(_state.value.resolvedIds?.primary ?: _state.value.animeId)
-                _effects.trySend(DetailsEffect.ShowMessage("Removed from My List"))
+            if (previousStatus != null) {
+                catalogRepository.removeFromWatchlist(primaryId)
+                showUndoableMessage("Removed from Library") {
+                    catalogRepository.upsertWatchlist(merged, previousStatus)
+                }
             } else {
-                val merged = _state.value.resolvedIds?.let { detail.copy(ids = it) } ?: detail
-                catalogRepository.upsertWatchlist(merged, WatchlistStatus.WATCHING)
-                _effects.trySend(DetailsEffect.ShowMessage("Added to My List"))
+                // Saving means "plan to watch"; WATCHING is earned by playing.
+                catalogRepository.upsertWatchlist(merged, WatchlistStatus.PLANNING)
+                showUndoableMessage("Saved to Planning") {
+                    catalogRepository.removeFromWatchlist(primaryId)
+                }
             }
         }
     }
@@ -292,14 +319,28 @@ class DetailsViewModel(
 
     fun setWatchlistStatus(status: WatchlistStatus?) {
         val detail = _state.value.detail ?: return
+        val previousStatus = _state.value.watchlistStatus
+        val primaryId = _state.value.resolvedIds?.primary ?: _state.value.animeId
+        val merged = _state.value.resolvedIds?.let { detail.copy(ids = it) } ?: detail
         viewModelScope.launch {
             if (status == null) {
-                catalogRepository.removeFromWatchlist(_state.value.resolvedIds?.primary ?: _state.value.animeId)
-                _effects.trySend(DetailsEffect.ShowMessage("Removed from Library"))
+                catalogRepository.removeFromWatchlist(primaryId)
+                if (previousStatus != null) {
+                    showUndoableMessage("Removed from Library") {
+                        catalogRepository.upsertWatchlist(merged, previousStatus)
+                    }
+                } else {
+                    _effects.trySend(DetailsEffect.ShowMessage("Removed from Library"))
+                }
             } else {
-                val merged = _state.value.resolvedIds?.let { detail.copy(ids = it) } ?: detail
                 catalogRepository.upsertWatchlist(merged, status)
-                _effects.trySend(DetailsEffect.ShowMessage("Saved to ${status.label}"))
+                showUndoableMessage("Saved to ${status.label}") {
+                    if (previousStatus != null) {
+                        catalogRepository.upsertWatchlist(merged, previousStatus)
+                    } else {
+                        catalogRepository.removeFromWatchlist(primaryId)
+                    }
+                }
             }
             _state.update { it.copy(showWatchlistPicker = false) }
         }
@@ -320,6 +361,7 @@ class DetailsViewModel(
         val detail = _state.value.activePlaybackDetail ?: return
         val ids = _state.value.activePlaybackIds ?: detail.ids
         val primaryId = ids.primary.ifBlank { _state.value.activePlaybackAnimeId }
+        val previousHistory = _state.value.watchHistory
         viewModelScope.launch {
             if (episode.isWatched) {
                 if (episode.number <= 1) {
@@ -337,7 +379,9 @@ class DetailsViewModel(
                         ),
                     )
                 }
-                _effects.trySend(DetailsEffect.ShowMessage("Episode ${episode.number} marked as unwatched"))
+                showUndoableMessage("Episode ${episode.number} marked as unwatched") {
+                    restoreWatchHistory(primaryId, previousHistory)
+                }
             } else {
                 catalogRepository.upsertWatchProgress(
                     DetailsSeasonMapper.buildWatchedHistoryEntry(
@@ -349,7 +393,9 @@ class DetailsViewModel(
                         preferredCategory = _state.value.preferredCategory,
                     ),
                 )
-                _effects.trySend(DetailsEffect.ShowMessage("Episode ${episode.number} marked as watched"))
+                showUndoableMessage("Episode ${episode.number} marked as watched") {
+                    restoreWatchHistory(primaryId, previousHistory)
+                }
             }
         }
     }
@@ -361,6 +407,7 @@ class DetailsViewModel(
         val primaryId = ids.primary.ifBlank { _state.value.activePlaybackAnimeId }
         val targetNumber = episode.number - 1
         val prevEp = _state.value.episodes.firstOrNull { it.number == targetNumber }
+        val previousHistory = _state.value.watchHistory
         viewModelScope.launch {
             catalogRepository.upsertWatchProgress(
                 DetailsSeasonMapper.buildWatchedHistoryEntry(
@@ -372,7 +419,9 @@ class DetailsViewModel(
                     preferredCategory = _state.value.preferredCategory,
                 ),
             )
-            _effects.trySend(DetailsEffect.ShowMessage("Marked episodes 1–$targetNumber as watched"))
+            showUndoableMessage("Marked episodes 1–$targetNumber as watched") {
+                restoreWatchHistory(primaryId, previousHistory)
+            }
         }
     }
 
@@ -491,11 +540,35 @@ class DetailsViewModel(
         _state.update { it.copy(episodeDownloadPicker = null) }
     }
 
+    private suspend fun restoreWatchHistory(
+        primaryId: String,
+        previousHistory: WatchHistoryEntity?,
+    ) {
+        if (previousHistory != null) {
+            catalogRepository.upsertWatchProgress(previousHistory)
+        } else {
+            catalogRepository.clearWatchHistoryEntry(primaryId)
+        }
+    }
+
     fun deleteEpisodeDownload(episodeNumber: Int) {
         val store = downloadStore ?: return
         val existing = _state.value.downloadsByEpisode[episodeNumber] ?: return
-        store.cancelAndDeleteDownload(existing.downloadId)
-        _effects.trySend(DetailsEffect.ShowMessage("Removed Episode $episodeNumber download"))
+        if (episodeNumber in _state.value.pendingDownloadDeletions) return
+        // Deletion destroys files, so it is deferred behind the Undo window;
+        // the row hides immediately via pendingDownloadDeletions.
+        _state.update { it.copy(pendingDownloadDeletions = it.pendingDownloadDeletions + episodeNumber) }
+        pendingDeleteJobs[episodeNumber]?.cancel()
+        pendingDeleteJobs[episodeNumber] = viewModelScope.launch {
+            delay(DOWNLOAD_DELETE_UNDO_WINDOW_MS)
+            store.cancelAndDeleteDownload(existing.downloadId)
+            pendingDeleteJobs.remove(episodeNumber)
+            _state.update { it.copy(pendingDownloadDeletions = it.pendingDownloadDeletions - episodeNumber) }
+        }
+        showUndoableMessage("Removed Episode $episodeNumber download") {
+            pendingDeleteJobs.remove(episodeNumber)?.cancel()
+            _state.update { it.copy(pendingDownloadDeletions = it.pendingDownloadDeletions - episodeNumber) }
+        }
     }
 
     fun openBatchDownloadSheet() {
@@ -534,5 +607,10 @@ class DetailsViewModel(
             preferredQuality = quality,
         )
         _effects.trySend(DetailsEffect.ShowMessage("Queued ${episodes.size} episode(s) (${category.name} · $quality)"))
+    }
+
+    private companion object {
+        /** Matches the Long snackbar duration used for Undo actions. */
+        const val DOWNLOAD_DELETE_UNDO_WINDOW_MS = 10_000L
     }
 }

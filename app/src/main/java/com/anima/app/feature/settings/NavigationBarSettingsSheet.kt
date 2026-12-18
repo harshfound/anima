@@ -171,8 +171,8 @@ internal fun NavigationBarSettingsSheet(
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalDivider(thickness = 0.5.dp, color = AnimaColors.HairlineBorderSubtle)
                     SettingsSwitchRow(
-                        title = "Liquid Glass Glow",
-                        subtitle = "Refractive edge highlight and touch aura on floating pill",
+                        title = "Navigation Bar Highlight",
+                        subtitle = "Show a highlight edge on the floating navigation bar",
                         checked = glowEnabled,
                         onCheckedChange = onGlowChanged,
                     )
@@ -186,6 +186,6 @@ internal fun NavigationBarSettingsSheet(
 private fun styleDescription(style: NavBarStyle): String = when (style) {
     NavBarStyle.ADAPTIVE -> "Floating pill that collapses labels while scrolling"
     NavBarStyle.EXPANDED -> "Floating pill with labels always visible"
-    NavBarStyle.COMPACT -> "Sleek icon-only floating pill"
-    NavBarStyle.DOCKED -> "Edge-to-edge OLED glass bar with Jelly pill"
+    NavBarStyle.COMPACT -> "Icon-only floating pill"
+    NavBarStyle.DOCKED -> "Full-width bottom bar with selected-item pill"
 }

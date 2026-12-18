@@ -3,9 +3,33 @@ package com.anima.app.core.designsystem.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Anima Pure OLED Monochrome Cinema palette.
- * Pitch-black `#000000` canvas for infinite OLED contrast, `#1B1B1B` surface/accent-ink,
- * and `#F5F7F8` crisp primary accents & typography.
+ * Closed alpha scale. These are the only alpha values new code may use;
+ * `scripts/token_lint.py` ratchets raw alpha literals down toward this set.
+ * Text must use the text colour roles below, never white-with-alpha: alpha
+ * text over artwork has unknowable contrast.
+ */
+object AnimaAlpha {
+    const val HairlineSubtle = 0.06f
+    const val Hairline = 0.10f
+    const val HairlineStrong = 0.18f
+    const val Disabled = 0.38f
+    const val ScrimLight = 0.25f
+    const val Scrim = 0.65f
+    const val Pill = 0.85f
+    const val Opaque = 0.92f
+}
+
+/**
+ * Anima colour roles: black canvas, four declared surfaces, one gold, one
+ * airing green. Every role below is the single definition of its value;
+ * features must reference the role, not re-declare the hex.
+ *
+ * Contrast (WCAG 2.x) of text roles on Background/SurfaceLow/Surface/
+ * SurfaceHigh/SurfacePressed:
+ * - TextPrimary #F5F7F8: >= 15.9:1 everywhere
+ * - TextSecondary #A0A4A8: 8.37 / 7.53 / 6.87 / 6.19 / 5.34
+ * - TextMuted #999999: 7.37 / 6.63 / 6.05 / 5.45 / 4.70 (AA pass on all)
+ * The previous TextMuted (#70757A) failed AA on every raised surface.
  */
 object AnimaColors {
     val Background = Color(0xFF000000)
@@ -26,18 +50,27 @@ object AnimaColors {
 
     val TextPrimary = Color(0xFFF5F7F8)
     val TextSecondary = Color(0xFFA0A4A8)
-    val TextMuted = Color(0xFF70757A)
+    val TextMuted = Color(0xFF999999)
 
-    val HairlineBorder = Color.White.copy(alpha = 0.08f)
-    val HairlineBorderSubtle = Color.White.copy(alpha = 0.05f)
-    val HairlineBorderStrong = Color.White.copy(alpha = 0.16f)
-    val HairlineBorderPill = Color.White.copy(alpha = 0.11f)
+    val HairlineBorder = Color.White.copy(alpha = AnimaAlpha.Hairline)
+    val HairlineBorderSubtle = Color.White.copy(alpha = AnimaAlpha.HairlineSubtle)
+    val HairlineBorderStrong = Color.White.copy(alpha = AnimaAlpha.HairlineStrong)
+    val HairlineBorderPill = Color.White.copy(alpha = AnimaAlpha.Hairline)
 
-    val ScrimStrong = Color(0x99000000)
-    val ScrimMid = Color(0x40000000)
+    val ScrimStrong = Color.Black.copy(alpha = AnimaAlpha.Scrim)
+    val ScrimMid = Color.Black.copy(alpha = AnimaAlpha.ScrimLight)
 
+    /** The one gold. Star ratings, filler markers and seek accents share it. */
+    val SemanticGold = Color(0xFFF5C518)
+    val SemanticStar = SemanticGold
+    val SemanticFiller = SemanticGold
+
+    /** The one airing/ok green. */
     val SemanticAiring = Color(0xFF4ADE80)
-    val SemanticFiller = Color(0xFFD4A359)
+
+    /** Dub availability accent (single definition; was copied per feature). */
+    val SemanticDub = Color(0xFF93C5FD)
+
     val SemanticError = Color(0xFFE06C75)
 
     val ShimmerBase = Color(0xFF141414)

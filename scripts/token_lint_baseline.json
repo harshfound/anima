@@ -1,0 +1,146 @@
+{
+  "AnimaApp.kt": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "AnimaCrashHandler.kt": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "CrashActivity.kt": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 1,
+    "sub_floor_font": 0
+  },
+  "MainActivity.kt": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/common": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/data": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/datastore": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/designsystem": {
+    "hardcoded_color": 9,
+    "white_alpha": 4,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/download": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/engine": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/model": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/network": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/playback": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "core/subtitle": {
+    "hardcoded_color": 2,
+    "white_alpha": 0,
+    "raw_radius": 1,
+    "sub_floor_font": 0
+  },
+  "di": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 0,
+    "sub_floor_font": 0
+  },
+  "feature/details": {
+    "hardcoded_color": 6,
+    "white_alpha": 56,
+    "raw_radius": 48,
+    "sub_floor_font": 5
+  },
+  "feature/explore": {
+    "hardcoded_color": 0,
+    "white_alpha": 0,
+    "raw_radius": 6,
+    "sub_floor_font": 0
+  },
+  "feature/extensions": {
+    "hardcoded_color": 0,
+    "white_alpha": 1,
+    "raw_radius": 11,
+    "sub_floor_font": 0
+  },
+  "feature/home": {
+    "hardcoded_color": 3,
+    "white_alpha": 3,
+    "raw_radius": 7,
+    "sub_floor_font": 1
+  },
+  "feature/library": {
+    "hardcoded_color": 6,
+    "white_alpha": 39,
+    "raw_radius": 19,
+    "sub_floor_font": 2
+  },
+  "feature/player": {
+    "hardcoded_color": 51,
+    "white_alpha": 90,
+    "raw_radius": 55,
+    "sub_floor_font": 7
+  },
+  "feature/schedule": {
+    "hardcoded_color": 5,
+    "white_alpha": 20,
+    "raw_radius": 14,
+    "sub_floor_font": 5
+  },
+  "feature/settings": {
+    "hardcoded_color": 5,
+    "white_alpha": 0,
+    "raw_radius": 14,
+    "sub_floor_font": 0
+  },
+  "navigation": {
+    "hardcoded_color": 0,
+    "white_alpha": 6,
+    "raw_radius": 1,
+    "sub_floor_font": 0
+  }
+}

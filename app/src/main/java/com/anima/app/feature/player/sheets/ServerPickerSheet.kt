@@ -369,7 +369,7 @@ private fun AutoBestToggleStrip(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(46.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(CardBg)
             .clickable(role = Role.Switch, onClick = onToggle)
@@ -401,7 +401,7 @@ private fun AutoBestToggleStrip(
             )
             if (isEnabled) {
                 Text(
-                    text = "· Optimal stream",
+                    text = "· Best available source",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                     color = Color.White.copy(alpha = 0.50f),
                     maxLines = 1,

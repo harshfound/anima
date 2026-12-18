@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -22,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +44,7 @@ import com.anima.app.core.data.WatchlistStatus
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.model.AudioCategory
 import com.anima.app.feature.details.components.DetailsContentBody
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -67,7 +71,21 @@ fun DetailsRoute(
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is DetailsEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+                is DetailsEffect.ShowMessage -> {
+                    val undoId = effect.undoId
+                    if (undoId != null) {
+                        val result = snackbarHostState.showSnackbar(
+                            message = effect.message,
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.undoAction(undoId)
+                        }
+                    } else {
+                        snackbarHostState.showSnackbar(effect.message)
+                    }
+                }
             }
         }
     }
@@ -159,6 +177,8 @@ fun DetailsScreen(
     var showSeasonsSheet by remember { mutableStateOf(false) }
     var showMoreDetailsSheet by remember { mutableStateOf(false) }
     var heroHeightPx by remember(animeId) { mutableIntStateOf(0) }
+    var heroCtaBottomPx by remember(animeId) { mutableIntStateOf(0) }
+    val screenScope = rememberCoroutineScope()
 
     val containerSize = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
@@ -206,9 +226,6 @@ fun DetailsScreen(
     val rangeChunks = remember(allEpisodes, state.episodePages) {
         if (state.episodePages.isNotEmpty()) state.episodePages.map { it.episodes } else allEpisodes.chunked(EPISODE_PAGE_SIZE)
     }
-    val primaryEpisode = remember(allEpisodes, state.watchHistory) {
-        state.watchHistory?.let { h -> allEpisodes.firstOrNull { it.number == h.episodeNumber } } ?: allEpisodes.firstOrNull()
-    }
 
     LaunchedEffect(animeId, rangeChunks.size, state.watchHistory?.episodeNumber) {
         if (!autoSelectedRange && rangeChunks.size > 1) {
@@ -234,15 +251,43 @@ fun DetailsScreen(
                 val currentTab = if (!hasRecs && activeTab == DetailsTab.MORE_LIKE_THIS) DetailsTab.EPISODES else activeTab
 
                 val playbackAnimeId = state.activePlaybackAnimeId
-                val ctaEpNum = primaryEpisode?.number ?: state.watchHistory?.episodeNumber ?: 1
+                val mainSeasonCount = state.seasonChips.count { it.isMainSeason }
+                val ctaState = remember(
+                    detail,
+                    state.activeSeasonDetail,
+                    allEpisodes,
+                    state.watchHistory,
+                    state.seasonChips,
+                ) {
+                    resolveDetailsCta(
+                        detail = detail,
+                        activeSeasonDetail = state.activeSeasonDetail,
+                        episodes = allEpisodes,
+                        watchHistory = state.watchHistory,
+                        seasonShortLabel = if (mainSeasonCount > 1) {
+                            state.seasonChips.firstOrNull { it.isCurrent }?.shortSeasonLabel
+                        } else {
+                            null
+                        },
+                    )
+                }
                 val triggerPrimaryPlay = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val resumePos = when {
-                        primaryEpisode != null && primaryEpisode.watchPositionMs > 0L -> primaryEpisode.watchPositionMs
-                        state.watchHistory?.episodeNumber == ctaEpNum -> state.watchHistory.positionMs.takeIf { it > 0L }
-                        else -> null
+                    if (!ctaState.isPlayable) {
+                        ctaState.infoMessage?.let { message ->
+                            screenScope.launch { snackbarHostState.showSnackbar(message) }
+                        }
+                    } else {
+                        onPlayEpisode(
+                            playbackAnimeId,
+                            ctaState.episode?.number ?: 1,
+                            ctaState.episode?.id,
+                            state.preferredCategory,
+                            ctaState.resumePositionMs,
+                            false,
+                            false,
+                        )
                     }
-                    onPlayEpisode(playbackAnimeId, ctaEpNum, primaryEpisode?.id, state.preferredCategory, resumePos, false, false)
                 }
 
                 DetailsContentBody(
@@ -251,8 +296,7 @@ fun DetailsScreen(
                     state = state,
                     listState = listState,
                     navBarBottom = navBarBottom,
-                    primaryEpisodeNumber = ctaEpNum,
-                    hasWatchHistory = state.watchHistory != null,
+                    ctaState = ctaState,
                     atmosphericTint = atmosphericTint,
                     currentTab = currentTab,
                     hasRecommendations = hasRecs,
@@ -264,7 +308,17 @@ fun DetailsScreen(
                     backdropParallaxProvider = { backdropParallaxPx.value },
                     context = context,
                     onHeroHeightMeasured = { h -> heroHeightPx = h },
+                    onHeroCtaBottomMeasured = { bottom -> heroCtaBottomPx = bottom },
                     onPrimaryPlayClick = triggerPrimaryPlay,
+                    onUnreleasedEpisodeClick = { episode ->
+                        val dateLabel = episodeReleaseLabel(episode, state.activeSeasonDetail ?: detail)
+                        val message = if (dateLabel != null) {
+                            "Episode ${episode.number} airs $dateLabel"
+                        } else {
+                            "Episode ${episode.number} hasn't aired yet"
+                        }
+                        screenScope.launch { snackbarHostState.showSnackbar(message) }
+                    },
                     onSelectTab = { activeTab = it },
                     onToggleSynopsis = onToggleSynopsis,
                     onToggleWatchlist = onToggleWatchlist,
@@ -288,15 +342,29 @@ fun DetailsScreen(
                     onEnsureNotificationPermission = ::ensureNotifPermission,
                 )
 
-                val showStickyBar = remember {
+                // Sticky bar appears only once the hero CTA has scrolled fully
+                // off the top — measured in dp, never raw pixels, so two Play
+                // buttons are never on screen together on any density.
+                val heroCtaBottomDp = with(density) {
+                    (if (heroCtaBottomPx > 0) heroCtaBottomPx else heroHeightPx)
+                        .toDp()
+                }
+                val showStickyBar = remember(heroCtaBottomDp) {
                     derivedStateOf {
-                        listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 520
+                        if (listState.firstVisibleItemIndex > 0) {
+                            true
+                        } else {
+                            val scrollOffsetDp = with(density) {
+                                listState.firstVisibleItemScrollOffset.toDp()
+                            }
+                            heroCtaBottomDp > 0.dp && scrollOffsetDp >= heroCtaBottomDp
+                        }
                     }
                 }
                 DetailsStickyCtaBar(
                     visible = showStickyBar.value,
-                    episodeNumber = ctaEpNum,
-                    hasWatchHistory = state.watchHistory != null,
+                    ctaLabel = ctaState.label,
+                    ctaPlayable = ctaState.isPlayable,
                     isSaved = state.watchlistStatus != null,
                     onPlayClick = triggerPrimaryPlay,
                     onBookmarkClick = onToggleWatchlist,

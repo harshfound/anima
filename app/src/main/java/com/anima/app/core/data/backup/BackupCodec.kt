@@ -68,7 +68,10 @@ object BackupCodec {
                 watchlist = cleanedWatchlist,
                 preferences = parsed.preferences.copy(
                     subtitleFontSizeSp = parsed.preferences.subtitleFontSizeSp.coerceIn(10f, 36f),
-                    customRepoUrls = cleanedRepos,
+                    // Old backups may contain plaintext secrets; never restore them.
+                    tmdbApiKey = "",
+                    customRepoUrls = cleanedRepos.filterNot { it.hasEmbeddedCredential() },
+                    addonSettingsJson = parsed.preferences.addonSettingsJson.withoutSecrets(),
                 ),
             ),
         )
@@ -165,10 +168,13 @@ object BackupCodec {
         showAdultContent = showAdultContent,
         navBarStyle = navBarStyle.wireValue,
         wifiOnlyDownloads = wifiOnlyDownloads,
-        tmdbApiKey = tmdbApiKey,
-        customRepoUrls = customRepoUrls,
+        // Secrets are never exported: backups are shared as plain JSON files,
+        // so the TMDB key and any credential-shaped add-on settings stay on
+        // the device. Repos carrying embedded credentials are dropped too.
+        tmdbApiKey = "",
+        customRepoUrls = customRepoUrls.filterNot { it.hasEmbeddedCredential() },
         disabledAddonIds = disabledAddonIds,
-        addonSettingsJson = addonSettingsJson,
+        addonSettingsJson = addonSettingsJson.withoutSecrets(),
     )
 
     fun BackupPreferences.toUserPreferences() = UserPreferences(
@@ -194,9 +200,30 @@ object BackupCodec {
         showAdultContent = showAdultContent,
         navBarStyle = NavBarStyle.fromWire(navBarStyle),
         wifiOnlyDownloads = wifiOnlyDownloads,
-        tmdbApiKey = tmdbApiKey,
-        customRepoUrls = customRepoUrls,
+        // Secrets are never exported: backups are shared as plain JSON files,
+        // so the TMDB key and any credential-shaped add-on settings stay on
+        // the device. Repos carrying embedded credentials are dropped too.
+        tmdbApiKey = "",
+        customRepoUrls = customRepoUrls.filterNot { it.hasEmbeddedCredential() },
         disabledAddonIds = disabledAddonIds,
-        addonSettingsJson = addonSettingsJson,
+        addonSettingsJson = addonSettingsJson.withoutSecrets(),
     )
+
+    private val SecretKeyPattern =
+        Regex("(?i)(api[_-]?key|access[_-]?token|auth|bearer|cookie|credential|password|secret|token)")
+
+    /** Drops add-on settings whose key names a credential. */
+    private fun Map<String, String>.withoutSecrets(): Map<String, String> =
+        filterKeys { key -> !SecretKeyPattern.containsMatchIn(key) }
+
+    /** True for URLs embedding userinfo or credential query parameters. */
+    private fun String.hasEmbeddedCredential(): Boolean {
+        val authority = substringAfter("://", "").substringBefore('/')
+        if ('@' in authority) return true
+        val query = substringAfter('?', "")
+        if (query.isEmpty()) return false
+        return query.split('&').any { param ->
+            SecretKeyPattern.containsMatchIn(param.substringBefore('='))
+        }
+    }
 }
