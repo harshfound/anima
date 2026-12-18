@@ -20,6 +20,7 @@ jobs:
   build-apk:
     name: Test, Lint & Build Signed arm64-v8a APK
     runs-on: ubuntu-latest
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
@@ -46,6 +47,9 @@ jobs:
           fi
           { yes || true; } | "$SDKMANAGER" --licenses > /dev/null
           test -f "$SDK_ROOT/licenses/android-sdk-license"
+          # compileSdk is 37.1 (app/build.gradle.kts); the runner image does
+          # not preinstall it, which failed every run at the first Gradle step.
+          "$SDKMANAGER" "platform-tools" "platforms;android-37.1" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -53,10 +57,27 @@ jobs:
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests & Android Lint
+      - name: Run unit tests
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: ./gradlew testDebugUnitTest lintDebug --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Run Android Lint
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: ./gradlew lintDebug --no-daemon --stacktrace
+
+      - name: Upload test & lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-lint-reports-${{ github.run_id }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Prepare APK signing keystore
         id: signing
