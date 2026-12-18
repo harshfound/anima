@@ -2,6 +2,7 @@ package com.anima.app.feature.player.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import co.touchlab.kermit.Logger
 import com.anima.app.core.data.CanonicalIdHelper
@@ -171,6 +172,7 @@ class PlayerViewModel(
 
     fun setSubFilterMode(mode: SubFilterMode) = controlsDelegate.setSubFilterMode(mode)
     fun selectAudioTrack(option: AudioTrackOption) = controlsDelegate.selectAudioTrack(viewModelScope, option)
+    @OptIn(UnstableApi::class)
     fun openDrawer(drawer: PlaybackDrawer, audioSubsTab: AudioSubsTab? = null) {
         _uiState.update { it.copy(activeDrawer = drawer, audioSubsTab = audioSubsTab ?: it.audioSubsTab) }
         if (drawer == PlaybackDrawer.SERVERS || drawer == PlaybackDrawer.SUB_DUB) {
