@@ -270,7 +270,7 @@ fun DetailsScreen(
                         },
                     )
                 }
-                val triggerPrimaryPlay = {
+                val triggerPrimaryPlay: () -> Unit = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (!ctaState.isPlayable) {
                         ctaState.infoMessage?.let { message ->
