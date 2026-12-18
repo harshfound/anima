@@ -1,12 +1,13 @@
 package com.anima.app.core.data
 
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.CanonicalIds
+import com.anima.app.core.model.ComposedAnimeDetail
 import com.anima.app.core.model.DiagnosticEvent
 import com.anima.app.core.model.EpisodeGuide
 import com.anima.app.core.model.ResourceEnvelope
-import com.anima.app.core.common.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

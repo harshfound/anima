@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import com.anima.app.core.subtitle.PlayerSubtitleController
 import com.anima.app.core.subtitle.SubtitleEngine
+import java.util.Locale
 
 /**
  * Handles ExoPlayer video quality selection, audio track selection, in-pipeline dual-audio
@@ -99,7 +100,7 @@ internal class PlayerTrackController(
         if (tracks.size < 2) return false
         val targets = if (targetDub) listOf("en", "eng") else listOf("ja", "jpn", "jp")
         val matched = tracks.firstOrNull { opt ->
-            val norm = opt.language.trim().lowercase()
+            val norm = opt.language.trim().lowercase(Locale.ROOT)
             targets.any { p -> norm == p || norm.startsWith("$p-") }
         } ?: return false
 

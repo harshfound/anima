@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import java.util.Locale
 
 internal data class MappedVideoAudioTracks(
     val qualities: List<VideoQualityOption>,
@@ -76,12 +77,12 @@ internal object PlayerVideoAudioMapper {
         audioGroups.forEachIndexed { gIdx, group ->
             for (tIdx in 0 until group.length) {
                 val format = runCatching { group.getTrackFormat(tIdx) }.getOrNull() ?: continue
-                val lang = format.language?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: "und"
+                val lang = format.language?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: "und"
                 val baseLabel = format.label?.trim()?.takeIf { it.isNotBlank() }
                     ?: formatAudioLanguageName(lang, audioOptions.size + 1)
                 val channelSuffix = if (format.channelCount >= 6) " · 5.1" else ""
                 val displayLabel = "$baseLabel$channelSuffix"
-                val dedupKey = "${lang}_${displayLabel.lowercase()}_${format.codecs.orEmpty()}"
+                val dedupKey = "${lang}_${displayLabel.lowercase(Locale.ROOT)}_${format.codecs.orEmpty()}"
                 if (!seenAudioKeys.add(dedupKey)) continue
                 val rawId = format.id?.trim()?.takeIf { it.isNotBlank() }.orEmpty()
                 val optionId = "aud_${gIdx}_${tIdx}_$rawId"
@@ -121,6 +122,6 @@ internal object PlayerVideoAudioMapper {
         code == "ko" || code == "kor" -> "Korean"
         code == "zh" || code == "zho" || code == "chi" -> "Chinese"
         code == "und" || code.isBlank() -> "Unknown Track #$index"
-        else -> code.uppercase()
+        else -> code.uppercase(Locale.ROOT)
     }
 }

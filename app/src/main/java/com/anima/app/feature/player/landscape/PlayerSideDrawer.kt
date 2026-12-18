@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -44,14 +43,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.anima.app.core.data.MergedEpisode
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.core.model.PlayCategory
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleStyleConfig
 import com.anima.app.core.playback.AudioTrackOption
 import com.anima.app.core.playback.SubtitleOption
 import com.anima.app.core.playback.VideoQualityOption
-import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.feature.player.sheets.AudioSubsPanelContent
 import com.anima.app.feature.player.state.AudioSubsTab
 import com.anima.app.feature.player.sheets.EpisodeDrawerList

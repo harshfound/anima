@@ -3,7 +3,6 @@ package com.anima.app.feature.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -12,14 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,12 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anima.app.core.data.ContinueWatchingItem
-import com.anima.app.core.designsystem.components.MonochromePill
-import com.anima.app.core.designsystem.components.PillTone
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.AudioCategory
 import com.anima.app.core.model.CanonicalIds
+import com.anima.app.feature.home.hero.HeroSpotlightPager
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -112,19 +107,36 @@ fun HomeScreen(
     var activePosterSheetAnime by remember { mutableStateOf<AnimeCard?>(null) }
 
     LaunchedEffect(scrollToTopTick) {
-        if (scrollToTopTick > 0) {
-            listState.animateScrollToItem(0)
-        }
+        if (scrollToTopTick > 0) listState.animateScrollToItem(0)
     }
+
     val historyByAnimeId = remember(state.continueWatching) {
         state.continueWatching.associateBy { it.primaryId }
     }
+    val playContinueItem = remember(onWatchClick) {
+        { item: ContinueWatchingItem ->
+            onWatchClick(
+                item.primaryId,
+                item.targetEpisodeNumber,
+                null,
+                AudioCategory.fromWire(item.category),
+                if (item.isUpNext) null else item.entry.positionMs.takeIf { it > 0L },
+            )
+        }
+    }
+    val rails = remember(state.feeds) {
+        val feeds = state.feeds ?: return@remember emptyList()
+        listOf(
+            Triple("Trending Now", "trending", feeds.trending),
+            Triple("Popular This Season", "season", feeds.seasonal),
+            Triple("Top Rated", "top_rated", feeds.topRated),
+            Triple("Movies", "movies", feeds.movies),
+            Triple("Most Popular", "popular", feeds.popular),
+            Triple("Upcoming", "upcoming", feeds.upcoming),
+        )
+    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AnimaColors.Background),
-    ) {
+    Box(modifier = Modifier.fillMaxSize().background(AnimaColors.Background)) {
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
@@ -141,25 +153,14 @@ fun HomeScreen(
                 if (state.isLoading && state.feeds == null) {
                     homeLoadingSkeletonItems(
                         continueWatching = state.continueWatching,
-                        onContinueWatchingClick = { item ->
-                            onWatchClick(
-                                item.primaryId,
-                                item.targetEpisodeNumber,
-                                null,
-                                AudioCategory.fromWire(item.category),
-                                if (item.isUpNext) null else item.entry.positionMs.takeIf { it > 0L },
-                            )
-                        },
-                        onContinueWatchingLongClick = { item -> activeCwSheetItem = item },
+                        onContinueWatchingClick = playContinueItem,
+                        onContinueWatchingLongClick = { activeCwSheetItem = it },
                     )
                 } else {
                     val feeds = state.feeds
                     if (feeds == null && state.errorMessage != null) {
                         item(key = "error_state", contentType = "error") {
-                            HomeErrorBanner(
-                                message = state.errorMessage,
-                                onRetry = onRefresh,
-                            )
+                            HomeErrorBanner(message = state.errorMessage, onRetry = onRefresh)
                         }
                     }
 
@@ -172,17 +173,8 @@ fun HomeScreen(
                                 listState = listState,
                                 onPageSettled = { anime -> onPrefetchDetail(anime.id, anime.ids) },
                                 onWatchClick = { anime, resumeItem ->
-                                    if (resumeItem != null) {
-                                        onWatchClick(
-                                            anime.id,
-                                            resumeItem.targetEpisodeNumber,
-                                            null,
-                                            AudioCategory.fromWire(resumeItem.category),
-                                            if (resumeItem.isUpNext) null else resumeItem.entry.positionMs.takeIf { it > 0L },
-                                        )
-                                    } else {
-                                        onWatchClick(anime.id, 1, null, AudioCategory.SUB, null)
-                                    }
+                                    if (resumeItem != null) playContinueItem(resumeItem)
+                                    else onWatchClick(anime.id, 1, null, AudioCategory.SUB, null)
                                 },
                                 onDetailsClick = { anime ->
                                     onPrefetchDetail(anime.id, anime.ids)
@@ -197,49 +189,31 @@ fun HomeScreen(
                         item(key = "continue_watching", contentType = "continue_watching") {
                             ContinueWatchingRail(
                                 items = state.continueWatching,
-                                onEntryClick = { item ->
-                                    onWatchClick(
-                                        item.primaryId,
-                                        item.targetEpisodeNumber,
-                                        null,
-                                        AudioCategory.fromWire(item.category),
-                                        if (item.isUpNext) null else item.entry.positionMs.takeIf { it > 0L },
-                                    )
-                                },
-                                onEntryLongClick = { item -> activeCwSheetItem = item },
+                                onEntryClick = playContinueItem,
+                                onEntryLongClick = { activeCwSheetItem = it },
                             )
                         }
                     }
 
-                    if (feeds != null) {
-                        val rails = listOf(
-                            Triple("Trending Now", "trending", feeds.trending),
-                            Triple("Popular This Season", "season", feeds.seasonal),
-                            Triple("Top Rated", "top_rated", feeds.topRated),
-                            Triple("Movies", "movies", feeds.movies),
-                            Triple("Most Popular", "popular", feeds.popular),
-                            Triple("Upcoming", "upcoming", feeds.upcoming),
-                        )
-                        rails.forEach { (title, prefix, items) ->
-                            if (items.isNotEmpty()) {
-                                item(key = "rail_$prefix", contentType = "poster_rail") {
-                                    AnimePosterRail(
-                                        title = title,
-                                        prefix = prefix,
-                                        items = items,
-                                        savedAnimeIds = state.savedAnimeIds,
-                                        showRankBadges = prefix == "trending",
-                                        onSeeAllClick = onExploreRailClick?.let { cb -> { cb(prefix) } },
-                                        onAnimeClick = { anime ->
-                                            onPrefetchDetail(anime.id, anime.ids)
-                                            onAnimeClick(anime.id, prefix)
-                                        },
-                                        onAnimeLongClick = { anime ->
-                                            onPrefetchDetail(anime.id, anime.ids)
-                                            activePosterSheetAnime = anime
-                                        },
-                                    )
-                                }
+                    rails.forEach { (title, prefix, items) ->
+                        if (items.isNotEmpty()) {
+                            item(key = "rail_$prefix", contentType = "poster_rail") {
+                                AnimePosterRail(
+                                    title = title,
+                                    prefix = prefix,
+                                    items = items,
+                                    savedAnimeIds = state.savedAnimeIds,
+                                    showRankBadges = prefix == "trending",
+                                    onSeeAllClick = onExploreRailClick?.let { cb -> { cb(prefix) } },
+                                    onAnimeClick = { anime ->
+                                        onPrefetchDetail(anime.id, anime.ids)
+                                        onAnimeClick(anime.id, prefix)
+                                    },
+                                    onAnimeLongClick = { anime ->
+                                        onPrefetchDetail(anime.id, anime.ids)
+                                        activePosterSheetAnime = anime
+                                    },
+                                )
                             }
                         }
                     }
@@ -247,7 +221,6 @@ fun HomeScreen(
             }
         }
 
-        // Top status-bar scrim ensuring clock & battery stay crisp over bright hero artwork
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -273,15 +246,7 @@ fun HomeScreen(
         ContinueWatchingActionSheet(
             item = item,
             onDismiss = { activeCwSheetItem = null },
-            onPlay = {
-                onWatchClick(
-                    item.primaryId,
-                    item.targetEpisodeNumber,
-                    null,
-                    AudioCategory.fromWire(item.category),
-                    if (item.isUpNext) null else item.entry.positionMs.takeIf { it > 0L },
-                )
-            },
+            onPlay = { playContinueItem(item) },
             onOpenDetails = {
                 onPrefetchDetail(item.primaryId, null)
                 onAnimeClick(item.primaryId, null)
@@ -300,40 +265,8 @@ fun HomeScreen(
                 onPrefetchDetail(anime.id, anime.ids)
                 onAnimeClick(anime.id, null)
             },
-            onWatchNow = {
-                onWatchClick(anime.id, 1, null, AudioCategory.SUB, null)
-            },
+            onWatchNow = { onWatchClick(anime.id, 1, null, AudioCategory.SUB, null) },
             onToggleLibrary = { onToggleSpotlightLibrary(anime) },
         )
-    }
-}
-
-@Composable
-private fun HomeErrorBanner(
-    message: String,
-    onRetry: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 24.dp, vertical = 80.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = AnimaColors.TextSecondary,
-            )
-            MonochromePill(
-                text = "Retry",
-                tone = PillTone.Selected,
-                onClick = onRetry,
-            )
-        }
     }
 }

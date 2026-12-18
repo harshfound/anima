@@ -1,14 +1,13 @@
 package com.anima.app.core.data
 
-import co.touchlab.kermit.Logger
 import com.anima.app.BuildConfig
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.datastore.UserPreferencesStore
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.AnimeFormat
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.CanonicalIds
-import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.network.AnimaHttpClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
@@ -20,7 +19,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -71,7 +69,6 @@ class HdArtworkResolver internal constructor(
         metahubBaseUrl = metahubBaseUrl,
     )
 
-    private val log = Logger.withTag("HdArtworkResolver")
     private val semaphore = Semaphore(MAX_CONCURRENT_LOOKUPS)
     private val inFlight = ConcurrentHashMap<String, Deferred<ResolvedArtwork?>>()
 
@@ -79,6 +76,16 @@ class HdArtworkResolver internal constructor(
         baseOkHttpClient.newBuilder()
             .callTimeout(3_500L, TimeUnit.MILLISECONDS)
             .build()
+    }
+
+    private val remoteSources by lazy {
+        HdArtworkSources(
+            shortTimeoutClient = shortTimeoutClient,
+            addonMappingLookup = addonMappingLookup,
+            json = json,
+            aniZipBaseUrl = aniZipBaseUrl,
+            tmdbBaseUrl = tmdbBaseUrl,
+        )
     }
 
     suspend fun getCachedOnly(ids: CanonicalIds): ResolvedArtwork? = withContext(ioDispatcher) {
@@ -224,11 +231,11 @@ class HdArtworkResolver internal constructor(
         existingBanner: String?,
         existingLogo: String?,
     ): ResolvedArtwork {
-        val bridgedIds = bridgeMissingIds(canonical)
+        val bridgedIds = remoteSources.bridgeMissingIds(canonical)
         val tmdbKey = userTmdbKeyProvider().trim().ifBlank { builtInTmdbKey.trim() }
 
         val tmdbImages = if (tmdbKey.isNotBlank() && bridgedIds.tmdb != null) {
-            fetchTmdbImages(tmdbId = bridgedIds.tmdb, format = format, apiKey = tmdbKey)
+            remoteSources.fetchTmdbImages(tmdbId = bridgedIds.tmdb, format = format, apiKey = tmdbKey)
         } else {
             null
         }
@@ -244,13 +251,13 @@ class HdArtworkResolver internal constructor(
 
         val (verifiedMetahubBackdrop, verifiedMetahubLogo, verifiedMetahubPoster) = coroutineScope {
             val bgDeferred = async {
-                rawMetahubBackdrop?.takeIf { needsMetahubBackdrop }?.takeIf { probeImageReachable(it) }
+                rawMetahubBackdrop?.takeIf { needsMetahubBackdrop }?.takeIf { remoteSources.probeImageReachable(it) }
             }
             val logoDeferred = async {
-                rawMetahubLogo?.takeIf { needsMetahubLogo }?.takeIf { probeImageReachable(it) }
+                rawMetahubLogo?.takeIf { needsMetahubLogo }?.takeIf { remoteSources.probeImageReachable(it) }
             }
             val posterDeferred = async {
-                rawMetahubPoster?.takeIf { needsMetahubPoster }?.takeIf { probeImageReachable(it) }
+                rawMetahubPoster?.takeIf { needsMetahubPoster }?.takeIf { remoteSources.probeImageReachable(it) }
             }
             Triple(bgDeferred.await(), logoDeferred.await(), posterDeferred.await())
         }
@@ -298,103 +305,6 @@ class HdArtworkResolver internal constructor(
             fromCache = false,
         )
     }
-
-    private suspend fun bridgeMissingIds(ids: CanonicalIds): CanonicalIds {
-        if (ids.tmdb != null && ids.imdb != null && ids.kitsu != null) return ids
-        val addonMapped = addonMappingLookup(ids.primary, ids)
-        var merged = CanonicalIdHelper.merge(ids, addonMapped)
-        val anilistId = merged.anilist
-        if (anilistId != null && (merged.tmdb == null || merged.imdb == null || merged.kitsu == null)) {
-            fetchDirectAniZipMappings(anilistId)?.let { direct ->
-                merged = CanonicalIdHelper.merge(merged, direct)
-            }
-        }
-        return merged
-    }
-
-    private suspend fun fetchDirectAniZipMappings(anilistId: Int): CanonicalIds? = suspendRunCatching {
-        val req = Request.Builder()
-            .url("$aniZipBaseUrl/mappings?anilist_id=$anilistId")
-            .header("Accept", "application/json")
-            .build()
-        val body = shortTimeoutClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
-            resp.body.string()
-        } ?: return@suspendRunCatching null
-        val fields = json.decodeFromString<AniZipMappingsEnvelope>(body).mappings ?: return@suspendRunCatching null
-        CanonicalIds(
-            primary = "anilist:$anilistId",
-            anilist = fields.anilistId ?: anilistId,
-            mal = fields.malId,
-            kitsu = fields.kitsuId,
-            tmdb = fields.tmdbId,
-            tvdb = fields.tvdbId,
-            imdb = fields.imdbId,
-        )
-    }.getOrNull()
-
-    private suspend fun fetchTmdbImages(
-        tmdbId: Int,
-        format: AnimeFormat,
-        apiKey: String,
-    ): TmdbImagesResponse? {
-        val primaryType = if (format == AnimeFormat.MOVIE) "movie" else "tv"
-        val fallbackType = if (primaryType == "movie") "tv" else "movie"
-        return fetchTmdbImagesForType(tmdbId, primaryType, apiKey)
-            ?: fetchTmdbImagesForType(tmdbId, fallbackType, apiKey)
-    }
-
-    private suspend fun fetchTmdbImagesForType(
-        tmdbId: Int,
-        mediaType: String,
-        apiKey: String,
-    ): TmdbImagesResponse? = suspendRunCatching {
-        val isBearerToken = apiKey.length > 48
-        val url = if (isBearerToken) {
-            "$tmdbBaseUrl/$mediaType/$tmdbId/images?include_image_language=en,null,ja"
-        } else {
-            "$tmdbBaseUrl/$mediaType/$tmdbId/images?api_key=$apiKey&include_image_language=en,null,ja"
-        }
-        val req = Request.Builder()
-            .url(url)
-            .header("Accept", "application/json")
-            .apply { if (isBearerToken) header("Authorization", "Bearer $apiKey") }
-            .build()
-
-        val body = shortTimeoutClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                log.d { "TMDB $mediaType/$tmdbId images skipped (HTTP ${resp.code})" }
-                return@use null
-            }
-            resp.body.string()
-        } ?: return@suspendRunCatching null
-        json.decodeFromString<TmdbImagesResponse>(body)
-    }.getOrNull()
-
-    private suspend fun probeImageReachable(url: String): Boolean = suspendRunCatching {
-        val headReq = Request.Builder().url(url).head().build()
-        val headCode = shortTimeoutClient.newCall(headReq).execute().use { resp ->
-            if (resp.isSuccessful) {
-                val contentType = resp.header("Content-Type")
-                return@suspendRunCatching contentType == null || contentType.startsWith("image/", ignoreCase = true)
-            }
-            resp.code
-        }
-        if (headCode == 405 || headCode == 403 || headCode == 501) {
-            val rangeReq = Request.Builder()
-                .url(url)
-                .get()
-                .header("Range", "bytes=0-0")
-                .build()
-            shortTimeoutClient.newCall(rangeReq).execute().use { resp ->
-                if (!resp.isSuccessful) return@use false
-                val contentType = resp.header("Content-Type")
-                contentType == null || contentType.startsWith("image/", ignoreCase = true)
-            }
-        } else {
-            false
-        }
-    }.getOrDefault(false)
 
     companion object {
         const val ARTWORK_TTL_MS = 7L * 24L * 60L * 60L * 1000L

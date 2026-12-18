@@ -1,7 +1,11 @@
 package com.anima.app.core.datastore
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.longPreferencesKey
 import com.anima.app.core.common.DateFormatters
+import com.anima.app.core.common.Formatters
+import com.anima.app.core.common.cleanSynopsisCopy
+import com.anima.app.core.common.sanitizeId
 import com.anima.app.core.data.EpisodeReleaseEvaluator
 import com.anima.app.core.data.SeedCardCache
 import com.anima.app.core.model.AiringCountdown
@@ -17,8 +21,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -55,13 +61,25 @@ class BandwidthAndDateFormatterTest {
             store.saveBitrateEstimate(120_000L) // clamped to 600 Kbps
             assertEquals(600_000L, store.readInitialBitrateEstimate())
 
-            delay(150)
+            val wifiKey = longPreferencesKey("bitrate_wifi_bps")
+            val cellularKey = longPreferencesKey("bitrate_cellular_bps")
+            withTimeout(2_000L) {
+                dataStore.data.first { prefs ->
+                    prefs[wifiKey] == 40_000_000L && prefs[cellularKey] == 600_000L
+                }
+            }
 
             // Hydrate a second store instance against the same DataStore to verify persistence.
             val reloaded = PlaybackBandwidthStore(dataStore = dataStore, transportMonitor = monitor, scope = scope)
-            delay(150)
-            assertEquals(600_000L, reloaded.readInitialBitrateEstimate())
-            monitor.wifi = true
+            withTimeout(2_000L) {
+                while (reloaded.readInitialBitrateEstimate() != 600_000L) {
+                    yield()
+                }
+                monitor.wifi = true
+                while (reloaded.readInitialBitrateEstimate() != 40_000_000L) {
+                    yield()
+                }
+            }
             assertEquals(40_000_000L, reloaded.readInitialBitrateEstimate())
         } finally {
             scope.cancel()
@@ -138,5 +156,46 @@ class BandwidthAndDateFormatterTest {
         assertNotNull(hit)
         assertEquals("Four", hit?.title)
         assertEquals(44, hit?.ids?.mal)
+    }
+
+    @Test
+    fun `Formatters handles byte sizes playback times meta lines and compact counts`() {
+        assertEquals("0 B", Formatters.formatBytes(-50L))
+        assertEquals("0 B", Formatters.formatBytes(0L))
+        assertEquals("512 B", Formatters.formatBytes(512L))
+        assertEquals("2.0 KB", Formatters.formatBytes(2_048L))
+        assertEquals("1.5 MB", Formatters.formatBytes(1_572_864L))
+        assertEquals("2.00 GB", Formatters.formatBytes(2L * 1024L * 1024L * 1024L))
+
+        assertEquals("~0 MB", Formatters.formatApproximateStreamSize(0L))
+        assertEquals("0 MB", Formatters.formatApproximateStreamSize(-1L, approximate = false))
+        assertEquals("~1 MB", Formatters.formatApproximateStreamSize(12_000L))
+        assertEquals("~1.50 GB", Formatters.formatApproximateStreamSize(1_610_612_736L))
+
+        assertEquals("2024 · TV · 12 Eps", Formatters.formatMetaLine(2024, "TV", 12))
+        assertEquals("TV MOVIE", Formatters.formatMetaLine(null, "TV_MOVIE", 0))
+        assertNull(Formatters.formatMetaLine(null, "UNKNOWN", null))
+
+        assertEquals("00:00", Formatters.formatPlaybackTime(-500L))
+        assertEquals("04:05", Formatters.formatPlaybackTime(245_000L))
+        assertEquals("1:01:05", Formatters.formatPlaybackTime(3_665_000L))
+
+        assertEquals("0", Formatters.formatCompactCount(-3))
+        assertEquals("999", Formatters.formatCompactCount(999))
+        assertEquals("1.5K", Formatters.formatCompactCount(1_500))
+        assertEquals("2.4M", Formatters.formatCompactCount(2_400_000))
+    }
+
+    @Test
+    fun `StringExt sanitizes IDs safely and cleans synopsis text`() {
+        assertEquals("anilist_21_ep-1.2", "anilist:21/ep-1.2".sanitizeId())
+        assertEquals("fallback", "   ".sanitizeId(fallback = "fallback"))
+        assertEquals("anilist", "anilist:12345".sanitizeId(maxLength = 7))
+
+        assertNull(cleanSynopsisCopy("   "))
+        assertEquals(
+            "Line one.\n\nLine two.",
+            cleanSynopsisCopy("  Line one.\n\n\n\nLine two. (Source: AniList)  "),
+        )
     }
 }

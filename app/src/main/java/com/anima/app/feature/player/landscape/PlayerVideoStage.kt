@@ -19,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,26 +35,26 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
-import com.anima.app.core.data.MergedEpisode
 import com.anima.app.core.designsystem.theme.AnimaColors
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.core.model.PlayCategory
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleStyleConfig
 import com.anima.app.core.playback.AudioTrackOption
 import com.anima.app.core.playback.PlaybackProgressState
 import com.anima.app.core.playback.SubtitleOption
-import com.anima.app.core.subtitle.SubtitleOverlay
 import com.anima.app.core.playback.VideoQualityOption
-import kotlinx.coroutines.flow.StateFlow
+import com.anima.app.core.subtitle.SubtitleOverlay
 import com.anima.app.feature.player.state.AudioSubsTab
 import com.anima.app.feature.player.state.PlaybackDrawer
 import com.anima.app.feature.player.state.PlayerUiState
 import com.anima.app.feature.player.state.VideoResizeMode
+import kotlinx.coroutines.flow.StateFlow
 
 internal class PlayerUiActions(
     val onBack: () -> Unit,
     val onToggleFullscreen: () -> Unit,
-    val onEnterPip: (Float) -> Unit,
+    val onEnterPip: () -> Unit,
     val onBrightnessChange: (Float) -> Unit,
     val onAudioLevelChange: (Float) -> Unit,
     val onSingleTap: () -> Unit,
@@ -88,8 +89,8 @@ internal class PlayerUiActions(
     val onDownloadClick: () -> Unit,
     val onToggleBookmark: () -> Unit,
     val onSwitchRelatedAnime: (String) -> Unit,
-    val onOpenExternalPlayer: (PlayerUiState) -> Unit,
-    val onShareClick: (PlayerUiState) -> Unit,
+    val onOpenExternalPlayer: () -> Unit,
+    val onShareClick: () -> Unit,
     val onRetry: () -> Unit,
     val onNavigateToExtensions: () -> Unit,
 )
@@ -106,6 +107,7 @@ internal fun PlayerVideoStageContent(
     subtitleClearanceDp: Int,
     actions: PlayerUiActions,
 ) {
+    val currentFallbackAspect by rememberUpdatedState(uiState.videoAspectRatio)
     var liveVideoAspectRatio by remember(exoPlayer) {
         mutableFloatStateOf(computeVideoAspectRatio(exoPlayer.videoSize, uiState.videoAspectRatio))
     }
@@ -113,7 +115,7 @@ internal fun PlayerVideoStageContent(
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    liveVideoAspectRatio = computeVideoAspectRatio(videoSize, uiState.videoAspectRatio)
+                    liveVideoAspectRatio = computeVideoAspectRatio(videoSize, currentFallbackAspect)
                 }
             }
         }
@@ -195,7 +197,7 @@ internal fun PlayerVideoStageContent(
                 onSelectSpeed = actions.onSelectSpeed,
                 onToggleAutoNext = actions.onToggleAutoNext,
                 onToggleFullscreen = actions.onToggleFullscreen,
-                onEnterPip = { actions.onEnterPip(uiState.videoAspectRatio) },
+                onEnterPip = actions.onEnterPip,
                 onOpenDrawer = actions.onOpenDrawer,
                 onPlayNextEpisode = actions.onPlayNextEpisode,
                 onSkipActive = actions.onSkipActive,

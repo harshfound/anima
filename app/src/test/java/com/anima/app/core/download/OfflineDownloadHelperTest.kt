@@ -1,5 +1,6 @@
 package com.anima.app.core.download
 
+import com.anima.app.core.common.Formatters
 import com.anima.app.core.data.DownloadEntity
 import com.anima.app.core.model.DownloadStatus
 import com.anima.app.core.model.LocalSubtitleAsset
@@ -103,8 +104,8 @@ class OfflineDownloadHelperTest {
 
     @Test
     fun formatBytesFormatsReadableUnits() {
-        assertEquals("512 B", OfflineDownloadHelper.formatBytes(512L))
-        assertEquals("2.0 KB", OfflineDownloadHelper.formatBytes(2048L))
-        assertEquals("1.5 MB", OfflineDownloadHelper.formatBytes(1572864L))
+        assertEquals("512 B", Formatters.formatBytes(512L))
+        assertEquals("2.0 KB", Formatters.formatBytes(2048L))
+        assertEquals("1.5 MB", Formatters.formatBytes(1572864L))
     }
 }

@@ -3,6 +3,7 @@ package com.anima.app.core.model
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.util.Locale
 
 @Serializable
 enum class AudioCategory {
@@ -17,7 +18,7 @@ enum class AudioCategory {
     ;
 
     val wireValue: String
-        get() = name.lowercase()
+        get() = name.lowercase(Locale.ROOT)
 
     fun toQueryCategory(): StreamQueryCategory = when (this) {
         SUB -> StreamQueryCategory.SUB
@@ -26,7 +27,7 @@ enum class AudioCategory {
     }
 
     companion object {
-        fun fromWire(value: String?): AudioCategory = when (value?.trim()?.lowercase()) {
+        fun fromWire(value: String?): AudioCategory = when (value?.trim()?.lowercase(Locale.ROOT)) {
             "dub" -> DUB
             "raw" -> RAW
             else -> SUB
@@ -52,10 +53,10 @@ enum class StreamQueryCategory {
     ;
 
     val wireValue: String
-        get() = name.lowercase()
+        get() = name.lowercase(Locale.ROOT)
 
     companion object {
-        fun fromWire(value: String?): StreamQueryCategory = when (value?.trim()?.lowercase()) {
+        fun fromWire(value: String?): StreamQueryCategory = when (value?.trim()?.lowercase(Locale.ROOT)) {
             "dub" -> DUB
             "raw" -> RAW
             "all" -> ALL

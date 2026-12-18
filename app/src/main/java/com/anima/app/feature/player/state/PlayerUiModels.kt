@@ -1,12 +1,14 @@
 package com.anima.app.feature.player.state
 
+import androidx.annotation.OptIn
 import androidx.compose.runtime.Immutable
 import androidx.media3.common.text.Cue
+import androidx.media3.common.util.UnstableApi
 import com.anima.app.core.data.DownloadEntity
-import com.anima.app.core.data.MergedEpisode
 import com.anima.app.core.model.AnimeFormat
 import com.anima.app.core.model.CanonicalIds
 import com.anima.app.core.model.ManifestAddon
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.core.model.PlayCategory
 import com.anima.app.core.model.SkipMarker
 import com.anima.app.core.model.StreamSource
@@ -80,6 +82,7 @@ enum class AudioSubsTab(val label: String) {
  * Structural player state strictly decoupled from high-frequency playback timestamps
  * (which live in `PlayerViewModel.progressState` to keep playback scrolling and overlays at 60/120fps).
  */
+@OptIn(UnstableApi::class)
 @Immutable
 data class PlayerUiState(
     val animeId: String = "",
@@ -147,6 +150,7 @@ data class PlayerUiState(
     val autoSkipOutro: Boolean = false,
     val autoPlayNext: Boolean = true,
     val showControls: Boolean = true,
+    val controlsInteractionTick: Int = 0,
     val isInPipMode: Boolean = false,
     val isOfflinePlayback: Boolean = false,
     val currentDownload: DownloadEntity? = null,

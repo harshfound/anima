@@ -2,6 +2,7 @@ package com.anima.app.core.subtitle
 
 import com.anima.app.core.model.AssOverrideMode
 import com.anima.app.core.model.SubtitleStyleConfig
+import java.util.Locale
 
 /**
  * Pure Kotlin 3-mode ASS/SSA script restyling engine:
@@ -124,7 +125,7 @@ object AssStyleOverrider {
     }
 
     internal fun isDialogueStyleName(styleName: String): Boolean {
-        val clean = styleName.trim().lowercase().removePrefix("*")
+        val clean = styleName.trim().lowercase(Locale.ROOT).removePrefix("*")
         if (clean.isEmpty()) return false
         val tokens = clean.split(' ', '_', '-', '.', '/')
             .filter { it.isNotBlank() }
@@ -135,7 +136,7 @@ object AssStyleOverrider {
 
     private fun parseFormatColumns(spec: String): Map<String, Int> =
         spec.split(',')
-            .mapIndexed { idx, col -> col.trim().lowercase() to idx }
+            .mapIndexed { idx, col -> col.trim().lowercase(Locale.ROOT) to idx }
             .toMap()
 
     private fun rewriteStyleLine(
@@ -173,7 +174,7 @@ object AssStyleOverrider {
         val bgAlpha = config.backgroundOpacity.coerceIn(0f, 0.75f)
         if (bgAlpha > 0.01f) {
             val assAlpha = ((1f - bgAlpha) * 255f).toInt().coerceIn(0, 255)
-            val hexAlpha = assAlpha.toString(16).uppercase().padStart(2, '0')
+            val hexAlpha = assAlpha.toString(16).uppercase(Locale.ROOT).padStart(2, '0')
             setCol(parts, borderStyleIdx, "3")
             setCol(parts, backColIdx, "&H${hexAlpha}000000")
         } else {

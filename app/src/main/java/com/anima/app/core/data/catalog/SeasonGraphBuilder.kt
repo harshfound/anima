@@ -6,6 +6,7 @@ import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.AnimeRelation
 import com.anima.app.core.model.RelationType
 import java.util.PriorityQueue
+import java.util.Locale
 
 @Immutable
 data class SeasonGraphNode(
@@ -191,6 +192,6 @@ object SeasonGraphBuilder {
     private fun normalizeKey(id: String, anilistId: Int? = null): String {
         val trimmed = id.trim()
         val parsedAl = anilistId ?: trimmed.removePrefix("anilist:").toIntOrNull()
-        return if (parsedAl != null) "anilist:$parsedAl" else trimmed.lowercase()
+        return if (parsedAl != null) "anilist:$parsedAl" else trimmed.lowercase(Locale.ROOT)
     }
 }

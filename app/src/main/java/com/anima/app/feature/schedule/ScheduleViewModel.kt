@@ -3,10 +3,13 @@ package com.anima.app.feature.schedule
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.anima.app.core.data.CatalogRepository
-import com.anima.app.core.data.WatchlistStatus
+import com.anima.app.core.common.DateFormatters
+import com.anima.app.core.common.suspendRunCatching
+import com.anima.app.core.data.CatalogSearchService
+import com.anima.app.core.data.WatchProgressRepository
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.ScheduleEntry
+import com.anima.app.core.model.WatchlistStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,18 +20,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-enum class ScheduleFilter(val label: String) {
-    ALL("All"),
-    MY_LIST("My List"),
-    UPCOMING("Upcoming"),
-    AIRED("Aired"),
-    DUB_READY("Dub"),
-}
-
 @Immutable
 data class ScheduleUiState(
-    val days: List<ScheduleDayTab> = ScheduleTimeFormatter.buildScheduleDays(),
-    val selectedDayIndex: Int = 1, // Today in Yesterday..+12 horizon
+    val days: List<ScheduleDayTab> = ScheduleCalendar.buildScheduleDays(),
+    val selectedDayIndex: Int = 1,
     val isCustomDateWindow: Boolean = false,
     val entries: List<ScheduleEntry> = emptyList(),
     val watchlistIds: Set<String> = emptySet(),
@@ -41,76 +36,102 @@ data class ScheduleUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
+    val dayEpisodeCounts: Map<Int, Int> = emptyMap(),
+    val dayHasWatchlist: Set<Int> = emptySet(),
+    val selectedDayWatchlistCount: Int = 0,
+    val selectedDayEntries: List<ScheduleEntry> = emptyList(),
+    val groupedSelectedDayEntries: Map<ScheduleTimeSlot, List<ScheduleEntry>> = emptyMap(),
+    val spotlightEntry: ScheduleEntry? = null,
 ) {
     val selectedDay: ScheduleDayTab?
         get() = days.getOrNull(selectedDayIndex)
 
-    val dayEpisodeCounts: Map<Int, Int>
-        get() = days.associate { day ->
-            day.dayIndex to entries.count { it.airingAtUnix in day.startEpochSec..day.endEpochSec }
-        }
-
-    val dayHasWatchlist: Set<Int>
-        get() = days.filter { day ->
-            entries.any { it.airingAtUnix in day.startEpochSec..day.endEpochSec && it.anime.id in watchlistIds }
-        }.map { it.dayIndex }.toSet()
-
-    val rawSelectedDayEntries: List<ScheduleEntry>
-        get() {
-            val day = selectedDay ?: return emptyList()
-            return entries.filter { it.airingAtUnix in day.startEpochSec..day.endEpochSec }
-        }
-
-    val selectedDayEntries: List<ScheduleEntry>
-        get() {
-            val query = searchQuery.trim()
-            val base = if (query.isNotBlank()) {
-                entries.filter { entry ->
-                    entry.anime.displayTitle.contains(query, ignoreCase = true) ||
-                        entry.anime.genres.any { it.contains(query, ignoreCase = true) }
+    fun withDerived(): ScheduleUiState {
+        val counts = HashMap<Int, Int>(days.size)
+        val hasWatchlist = HashSet<Int>(days.size)
+        days.forEach { day ->
+            var dayCount = 0
+            var wlHit = false
+            for (entry in entries) {
+                if (entry.airingAtUnix in day.startEpochSec..day.endEpochSec) {
+                    dayCount++
+                    if (!wlHit && entry.anime.id in watchlistIds) wlHit = true
                 }
-            } else {
-                rawSelectedDayEntries
             }
-            return when (filter) {
-                ScheduleFilter.ALL -> base
-                ScheduleFilter.MY_LIST -> base.filter { it.anime.id in watchlistIds }
-                ScheduleFilter.UPCOMING -> base.filter { it.airingAtUnix > nowEpochSec }
-                ScheduleFilter.AIRED -> base.filter { it.airingAtUnix <= nowEpochSec }
-                ScheduleFilter.DUB_READY -> base.filter { it.anime.hasDub }
-            }
+            counts[day.dayIndex] = dayCount
+            if (wlHit) hasWatchlist.add(day.dayIndex)
         }
 
-    val groupedSelectedDayEntries: Map<ScheduleTimeSlot, List<ScheduleEntry>>
-        get() {
-            val grouped = linkedMapOf<ScheduleTimeSlot, MutableList<ScheduleEntry>>()
-            ScheduleTimeSlot.entries.forEach { grouped[it] = mutableListOf() }
-            selectedDayEntries.forEach { entry ->
-                grouped[ScheduleTimeFormatter.timeSlotFor(entry.airingAtUnix)]?.add(entry)
+        val day = selectedDay
+        val rawSelected = if (day == null) {
+            emptyList()
+        } else {
+            entries.filter { it.airingAtUnix in day.startEpochSec..day.endEpochSec }
+        }
+        val selectedWlCount = rawSelected.count { it.anime.id in watchlistIds }
+
+        val query = searchQuery.trim()
+        val base = if (query.isNotBlank()) {
+            entries.filter { entry ->
+                entry.anime.displayTitle.contains(query, ignoreCase = true) ||
+                    entry.anime.genres.any { it.contains(query, ignoreCase = true) }
             }
-            return grouped.filterValues { it.isNotEmpty() }
+        } else {
+            rawSelected
+        }
+        val visible = when (filter) {
+            ScheduleFilter.ALL -> base
+            ScheduleFilter.MY_LIST -> base.filter { it.anime.id in watchlistIds }
+            ScheduleFilter.UPCOMING -> base.filter { it.airingAtUnix > nowEpochSec }
+            ScheduleFilter.AIRED -> base.filter { it.airingAtUnix <= nowEpochSec }
+            ScheduleFilter.DUB_READY -> base.filter { it.anime.hasDub }
         }
 
-    val nextUpcomingEntry: ScheduleEntry?
-        get() = entries
-            .filter { it.airingAtUnix > nowEpochSec }
-            .minByOrNull { it.airingAtUnix }
+        val grouped = if (groupByTimeOfDay && visible.isNotEmpty()) {
+            val buckets = linkedMapOf<ScheduleTimeSlot, MutableList<ScheduleEntry>>()
+            ScheduleTimeSlot.entries.forEach { buckets[it] = mutableListOf() }
+            visible.forEach { entry ->
+                buckets[ScheduleCalendar.timeSlotFor(entry.airingAtUnix)]?.add(entry)
+            }
+            buckets.filterValues { it.isNotEmpty() }
+        } else {
+            emptyMap()
+        }
 
-    val nextUpcomingWatchlistEntry: ScheduleEntry?
-        get() = entries
+        val nextWatchlist = entries
             .filter { it.airingAtUnix > nowEpochSec && it.anime.id in watchlistIds }
             .minByOrNull { it.airingAtUnix }
+        val nextAny = entries
+            .filter { it.airingAtUnix > nowEpochSec }
+            .minByOrNull { it.airingAtUnix }
+        val isShowingToday = day?.isToday == true && !isCustomDateWindow
+        val nextUp = (nextWatchlist ?: nextAny)?.takeIf {
+            isShowingToday && day != null && filter == ScheduleFilter.ALL && query.isEmpty() &&
+                it.airingAtUnix in day.startEpochSec..day.endEpochSec
+        }
+
+        return copy(
+            dayEpisodeCounts = counts,
+            dayHasWatchlist = hasWatchlist,
+            selectedDayWatchlistCount = selectedWlCount,
+            selectedDayEntries = visible,
+            groupedSelectedDayEntries = grouped,
+            spotlightEntry = nextUp,
+        )
+    }
 }
 
 class ScheduleViewModel(
-    private val catalogRepository: CatalogRepository,
+    private val catalogSearchService: CatalogSearchService,
+    private val watchProgressRepository: WatchProgressRepository,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ScheduleUiState())
+    private val _state = MutableStateFlow(ScheduleUiState().withDerived())
     val state: StateFlow<ScheduleUiState> = _state.asStateFlow()
 
     private var scheduleJob: Job? = null
-    private var currentAnchorStartMs: Long = ScheduleTimeFormatter.todayStartEpochMs() - 86_400_000L
+    private var currentAnchorStartMs: Long = DateFormatters.todayStartEpochMs() - 86_400_000L
+    private val pendingBookmarkIds = mutableSetOf<String>()
 
     init {
         observeWatchlist()
@@ -119,19 +140,18 @@ class ScheduleViewModel(
     }
 
     fun selectDay(dayIndex: Int) {
-        _state.update { it.copy(selectedDayIndex = dayIndex.coerceIn(0, (it.days.size - 1).coerceAtLeast(0))) }
+        updateState { it.copy(selectedDayIndex = dayIndex.coerceIn(0, (it.days.size - 1).coerceAtLeast(0))) }
     }
 
     fun selectCustomDate(utcDateMillis: Long) {
-        val localMidnightMs = ScheduleTimeFormatter.utcPickerMillisToLocalDayStart(utcDateMillis)
-        val todayMs = ScheduleTimeFormatter.todayStartEpochMs()
-        // If picked day falls inside existing 14-day window, switch directly without network refetch
+        val localMidnightMs = DateFormatters.utcPickerMillisToLocalDayStart(utcDateMillis)
+        val todayMs = DateFormatters.todayStartEpochMs()
         val existingIdx = _state.value.days.indexOfFirst { tab ->
             val targetSec = localMidnightMs / 1000L
             targetSec in tab.startEpochSec..tab.endEpochSec
         }
         if (existingIdx >= 0) {
-            _state.update { it.copy(selectedDayIndex = existingIdx) }
+            updateState { it.copy(selectedDayIndex = existingIdx) }
             return
         }
         val anchorMs = localMidnightMs - 2 * 86_400_000L
@@ -145,10 +165,11 @@ class ScheduleViewModel(
     }
 
     fun jumpToToday() {
-        val defaultAnchor = ScheduleTimeFormatter.todayStartEpochMs() - 86_400_000L
-        if (!state.value.isCustomDateWindow && currentAnchorStartMs == defaultAnchor) {
-            val todayIdx = state.value.days.indexOfFirst { it.isToday }.takeIf { it >= 0 } ?: 1
-            _state.update { it.copy(selectedDayIndex = todayIdx, searchQuery = "", isSearchVisible = false) }
+        val defaultAnchor = DateFormatters.todayStartEpochMs() - 86_400_000L
+        val cur = _state.value
+        if (!cur.isCustomDateWindow && currentAnchorStartMs == defaultAnchor) {
+            val todayIdx = cur.days.indexOfFirst { it.isToday }.takeIf { it >= 0 } ?: 1
+            updateState { it.copy(selectedDayIndex = todayIdx, searchQuery = "", isSearchVisible = false) }
             return
         }
         currentAnchorStartMs = defaultAnchor
@@ -156,52 +177,60 @@ class ScheduleViewModel(
     }
 
     fun selectFilter(filter: ScheduleFilter) {
-        _state.update { it.copy(filter = filter) }
+        updateState { it.copy(filter = filter) }
     }
 
     fun toggleSearchVisibility() {
-        _state.update { cur ->
+        updateState { cur ->
             val next = !cur.isSearchVisible
             cur.copy(isSearchVisible = next, searchQuery = if (!next) "" else cur.searchQuery)
         }
     }
 
     fun updateSearchQuery(query: String) {
-        _state.update { it.copy(searchQuery = query) }
+        updateState { it.copy(searchQuery = query) }
     }
 
     fun toggleGroupByTime() {
-        _state.update { it.copy(groupByTimeOfDay = !it.groupByTimeOfDay) }
+        updateState { it.copy(groupByTimeOfDay = !it.groupByTimeOfDay) }
     }
 
     fun toggleTimeFormat() {
-        _state.update { it.copy(use24HourTime = !it.use24HourTime) }
+        updateState { it.copy(use24HourTime = !it.use24HourTime) }
     }
 
     fun toggleBookmark(anime: AnimeCard) {
+        if (!pendingBookmarkIds.add(anime.id)) return
         viewModelScope.launch {
-            if (anime.id in _state.value.watchlistIds) {
-                catalogRepository.removeFromWatchlist(anime.id)
-            } else {
-                catalogRepository.upsertWatchlist(anime, WatchlistStatus.WATCHING)
+            try {
+                suspendRunCatching {
+                    if (anime.id in _state.value.watchlistIds) {
+                        watchProgressRepository.removeFromWatchlist(anime.id)
+                    } else {
+                        watchProgressRepository.upsertWatchlist(anime, WatchlistStatus.WATCHING)
+                    }
+                }
+            } finally {
+                pendingBookmarkIds.remove(anime.id)
             }
         }
     }
 
     fun refresh() {
+        val cur = _state.value
         loadSchedule(
             anchorStartMs = currentAnchorStartMs,
-            selectIndex = _state.value.selectedDayIndex,
-            isCustomWindow = _state.value.isCustomDateWindow,
+            selectIndex = cur.selectedDayIndex,
+            isCustomWindow = cur.isCustomDateWindow,
             forceRefresh = true,
         )
     }
 
     private fun observeWatchlist() {
         viewModelScope.launch {
-            catalogRepository.observeWatchlist().collectLatest { items ->
+            watchProgressRepository.observeWatchlist().collectLatest { items ->
                 val ids = items.mapTo(HashSet(items.size)) { it.primaryId }
-                _state.update { it.copy(watchlistIds = ids) }
+                updateState { it.copy(watchlistIds = ids) }
             }
         }
     }
@@ -212,13 +241,13 @@ class ScheduleViewModel(
         isCustomWindow: Boolean,
         forceRefresh: Boolean,
     ) {
-        val days = ScheduleTimeFormatter.buildScheduleDays(anchorStartMs = anchorStartMs, dayCount = 14)
+        val days = ScheduleCalendar.buildScheduleDays(anchorStartMs = anchorStartMs, dayCount = 14)
         val horizonStart = days.first().startEpochSec
         val horizonEnd = days.last().endEpochSec
 
         scheduleJob?.cancel()
         scheduleJob = viewModelScope.launch {
-            _state.update {
+            updateState {
                 it.copy(
                     days = days,
                     selectedDayIndex = selectIndex.coerceIn(0, (days.size - 1).coerceAtLeast(0)),
@@ -228,13 +257,13 @@ class ScheduleViewModel(
                     errorMessage = null,
                 )
             }
-            catalogRepository.observeAiringSchedule(
+            catalogSearchService.observeAiringSchedule(
                 startUnix = horizonStart,
                 endUnix = horizonEnd,
                 limit = 50,
                 forceRefresh = forceRefresh,
             ).collectLatest { swr ->
-                _state.update { current ->
+                updateState { current ->
                     val updatedEntries = swr.data?.entries ?: current.entries
                     current.copy(
                         entries = updatedEntries,
@@ -252,8 +281,12 @@ class ScheduleViewModel(
         viewModelScope.launch {
             while (isActive) {
                 delay(30_000L)
-                _state.update { it.copy(nowEpochSec = System.currentTimeMillis() / 1000L) }
+                updateState { it.copy(nowEpochSec = System.currentTimeMillis() / 1000L) }
             }
         }
+    }
+
+    private inline fun updateState(transform: (ScheduleUiState) -> ScheduleUiState) {
+        _state.update { current -> transform(current).withDerived() }
     }
 }

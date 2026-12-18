@@ -1,22 +1,24 @@
 package com.anima.app.feature.settings
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.anima.app.BuildConfig
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.data.BackupRepository
-import com.anima.app.core.data.CatalogRepository
-import com.anima.app.core.data.DubCatalogSnapshot
 import com.anima.app.core.data.DubInfoRepository
+import com.anima.app.core.data.WatchProgressRepository
 import com.anima.app.core.datastore.DetailsBackgroundMode
 import com.anima.app.core.datastore.NavBarStyle
 import com.anima.app.core.datastore.UserPreferences
 import com.anima.app.core.datastore.UserPreferencesStore
+import com.anima.app.core.download.AnimaDownloadStore
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.model.AudioCategory
+import com.anima.app.core.model.DubCatalogSnapshot
 import com.anima.app.core.model.SubtitleStyleConfig
-import com.anima.app.core.download.AnimaDownloadStore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +48,7 @@ class SettingsViewModel(
     private val preferencesStore: UserPreferencesStore,
     private val addonRepository: AddonRepository,
     private val backupRepository: BackupRepository,
-    private val catalogRepository: CatalogRepository,
+    private val watchProgressRepository: WatchProgressRepository,
     private val downloadStore: AnimaDownloadStore? = null,
     private val dubInfoRepository: DubInfoRepository? = null,
 ) : ViewModel() {
@@ -56,6 +58,13 @@ class SettingsViewModel(
 
     private val _effects = Channel<SettingsEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
+
+    private var isBackupBusy = false
+    private var isClearingCache = false
+    private var isClearingHistory = false
+    private var isClearingDownloads = false
+    private var isRefreshingDub = false
+    private var isSavingTmdb = false
 
     init {
         viewModelScope.launch {
@@ -80,151 +89,173 @@ class SettingsViewModel(
         }
     }
 
-    fun setPreferredCategory(category: AudioCategory) {
-        viewModelScope.launch { preferencesStore.setPreferredCategory(category) }
-    }
+    fun setPreferredCategory(category: AudioCategory) = updatePref { setPreferredCategory(category) }
+    fun setPreferredQuality(quality: String) = updatePref { setPreferredQuality(quality) }
+    fun setPreferredSubtitleLang(lang: String) = updatePref { setPreferredSubtitleLang(lang) }
+    fun setSubtitleFontSizeSp(sizeSp: Float) = updatePref { setSubtitleFontSizeSp(sizeSp) }
+    fun setSubtitleStyle(style: SubtitleStyleConfig) = updatePref { setSubtitleStyle(style) }
+    fun setAutoPlayNext(enabled: Boolean) = updatePref { setAutoPlayNext(enabled) }
+    fun setAutoSkipIntro(enabled: Boolean) = updatePref { setAutoSkipIntro(enabled) }
+    fun setAutoSkipOutro(enabled: Boolean) = updatePref { setAutoSkipOutro(enabled) }
+    fun setPreferLibassSubtitles(enabled: Boolean) = updatePref { setPreferLibassSubtitles(enabled) }
+    fun setShowAdultContent(enabled: Boolean) = updatePref { setShowAdultContent(enabled) }
+    fun setNavBarStyle(style: NavBarStyle) = updatePref { setNavBarStyle(style) }
+    fun setNavBarGlowEnabled(enabled: Boolean) = updatePref { setNavBarGlowEnabled(enabled) }
+    fun setDetailsBackgroundMode(mode: DetailsBackgroundMode) = updatePref { setDetailsBackgroundMode(mode) }
+    fun setHapticsEnabled(enabled: Boolean) = updatePref { setHapticsEnabled(enabled) }
+    fun setDoubleTapSeekSeconds(seconds: Int) = updatePref { setDoubleTapSeekSeconds(seconds) }
+    fun setWifiOnlyDownloads(wifiOnly: Boolean) = updatePref { setWifiOnlyDownloads(wifiOnly) }
 
-    fun setPreferredQuality(quality: String) {
-        viewModelScope.launch { preferencesStore.setPreferredQuality(quality) }
-    }
-
-    fun setPreferredSubtitleLang(lang: String) {
-        viewModelScope.launch { preferencesStore.setPreferredSubtitleLang(lang) }
-    }
-
-    fun setSubtitleFontSizeSp(sizeSp: Float) {
-        viewModelScope.launch { preferencesStore.setSubtitleFontSizeSp(sizeSp) }
-    }
-
-    fun setSubtitleStyle(style: SubtitleStyleConfig) {
-        viewModelScope.launch { preferencesStore.setSubtitleStyle(style) }
-    }
-
-    fun setAutoPlayNext(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setAutoPlayNext(enabled) }
-    }
-
-    fun setAutoSkipIntro(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setAutoSkipIntro(enabled) }
-    }
-
-    fun setAutoSkipOutro(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setAutoSkipOutro(enabled) }
-    }
-
-    fun setPreferLibassSubtitles(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setPreferLibassSubtitles(enabled) }
-    }
-
-    fun setShowAdultContent(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setShowAdultContent(enabled) }
-    }
-
-    fun setNavBarStyle(style: NavBarStyle) {
-        viewModelScope.launch { preferencesStore.setNavBarStyle(style) }
-    }
-
-    fun setNavBarGlowEnabled(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setNavBarGlowEnabled(enabled) }
-    }
-
-    fun setDetailsBackgroundMode(mode: DetailsBackgroundMode) {
-        viewModelScope.launch { preferencesStore.setDetailsBackgroundMode(mode) }
-    }
-
-    fun setHapticsEnabled(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setHapticsEnabled(enabled) }
-    }
-
-    fun setDoubleTapSeekSeconds(seconds: Int) {
-        viewModelScope.launch { preferencesStore.setDoubleTapSeekSeconds(seconds) }
-    }
-
-    fun setWifiOnlyDownloads(wifiOnly: Boolean) {
-        viewModelScope.launch { preferencesStore.setWifiOnlyDownloads(wifiOnly) }
+    private inline fun updatePref(crossinline block: suspend UserPreferencesStore.() -> Unit) {
+        viewModelScope.launch { suspendRunCatching { preferencesStore.block() } }
     }
 
     fun clearAllDownloads() {
+        val store = downloadStore ?: return
+        if (isClearingDownloads) return
+        isClearingDownloads = true
         viewModelScope.launch {
-            downloadStore?.clearAllDownloads()
-            _effects.trySend(SettingsEffect.ShowMessage("All offline downloads removed"))
+            try {
+                suspendRunCatching { store.clearAllDownloads() }
+                    .onSuccess { _effects.trySend(SettingsEffect.ShowMessage("All offline downloads removed")) }
+                    .onFailure { _effects.trySend(SettingsEffect.ShowMessage(it.message ?: "Failed to clear downloads")) }
+            } finally {
+                isClearingDownloads = false
+            }
         }
     }
 
     fun setTmdbApiKey(apiKey: String) {
+        if (isSavingTmdb) return
+        isSavingTmdb = true
         viewModelScope.launch {
-            val trimmed = apiKey.trim()
-            preferencesStore.setTmdbApiKey(trimmed)
-            backupRepository.clearArtworkCache()
-            val msg = if (trimmed.isNotEmpty()) {
-                "Saved TMDB API key & cleared artwork cache"
-            } else {
-                "Cleared custom TMDB key; using AniZip + Metahub"
+            try {
+                val trimmed = apiKey.trim()
+                suspendRunCatching {
+                    preferencesStore.setTmdbApiKey(trimmed)
+                    backupRepository.clearArtworkCache()
+                }.onSuccess {
+                    val msg = if (trimmed.isNotEmpty()) {
+                        "Saved TMDB API key & cleared artwork cache"
+                    } else {
+                        "Cleared custom TMDB key; using AniZip + Metahub"
+                    }
+                    _effects.trySend(SettingsEffect.ShowMessage(msg))
+                }.onFailure { err ->
+                    _effects.trySend(SettingsEffect.ShowMessage(err.message ?: "Failed to save TMDB API key"))
+                }
+            } finally {
+                isSavingTmdb = false
             }
-            _effects.trySend(SettingsEffect.ShowMessage(msg))
         }
     }
 
     fun refreshDubInfoCache() {
         val repo = dubInfoRepository ?: return
+        if (isRefreshingDub) return
+        isRefreshingDub = true
         viewModelScope.launch {
-            val snap = repo.refreshAll(force = true)
-            val msg = if (snap.dubbedMalIds.isNotEmpty() || snap.scheduleLatestDubByAnilistId.isNotEmpty()) {
-                "DubInfo synced (${snap.dubbedMalIds.size} dubbed titles)"
-            } else {
-                "DubInfo sync skipped (offline or unavailable)"
+            try {
+                suspendRunCatching { repo.refreshAll(force = true) }
+                    .onSuccess { snap ->
+                        val msg = if (snap.dubbedMalIds.isNotEmpty() || snap.scheduleLatestDubByAnilistId.isNotEmpty()) {
+                            "DubInfo synced (${snap.dubbedMalIds.size} dubbed titles)"
+                        } else {
+                            "DubInfo sync skipped (offline or unavailable)"
+                        }
+                        _effects.trySend(SettingsEffect.ShowMessage(msg))
+                    }
+                    .onFailure { _effects.trySend(SettingsEffect.ShowMessage("DubInfo sync skipped (offline or unavailable)")) }
+            } finally {
+                isRefreshingDub = false
             }
-            _effects.trySend(SettingsEffect.ShowMessage(msg))
         }
     }
 
-    suspend fun buildBackupJson(): String =
-        backupRepository.exportBackupJson(BuildConfig.VERSION_NAME)
-
-    fun restoreFromBackupJson(rawJson: String) {
+    fun exportBackupToUri(contentResolver: ContentResolver, uri: Uri) {
+        if (isBackupBusy) return
+        isBackupBusy = true
         viewModelScope.launch {
-            val result = try {
-                val summary = backupRepository.importBackupJson(rawJson).getOrThrow()
-                withContext(Dispatchers.IO) {
-                    summary.restoredCustomRepoUrls.forEach { url ->
-                        runCatching { addonRepository.fetchRepository(url) }
+            try {
+                suspendRunCatching {
+                    val payload = backupRepository.exportBackupJson(BuildConfig.VERSION_NAME)
+                    withContext(Dispatchers.IO) {
+                        contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(payload.toByteArray(Charsets.UTF_8))
+                        } ?: error("Unable to open output file")
                     }
+                }.onSuccess {
+                    _effects.trySend(SettingsEffect.ShowMessage("Backup exported successfully"))
+                }.onFailure { err ->
+                    _effects.trySend(SettingsEffect.ShowMessage(err.message ?: "Failed to export backup"))
                 }
-                Result.success(
-                    "Restored ${summary.watchlistCount} library item(s) and ${summary.watchHistoryCount} history item(s)",
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Result.failure(t)
+            } finally {
+                isBackupBusy = false
             }
+        }
+    }
 
-            result.onSuccess { msg ->
-                _effects.trySend(SettingsEffect.ShowMessage(msg))
-                refreshSummary()
-            }.onFailure { err ->
-                _effects.trySend(SettingsEffect.ShowMessage(err.message ?: "Failed to restore backup"))
+    fun importBackupFromUri(contentResolver: ContentResolver, uri: Uri) {
+        if (isBackupBusy) return
+        isBackupBusy = true
+        viewModelScope.launch {
+            try {
+                suspendRunCatching {
+                    val rawJson = withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            input.bufferedReader(Charsets.UTF_8).readText()
+                        } ?: error("Unable to read selected file")
+                    }
+                    val summary = backupRepository.importBackupJson(rawJson).getOrThrow()
+                    withContext(Dispatchers.IO) {
+                        summary.restoredCustomRepoUrls.forEach { url ->
+                            suspendRunCatching { addonRepository.fetchRepository(url) }
+                        }
+                    }
+                    "Restored ${summary.watchlistCount} library item(s) and ${summary.watchHistoryCount} history item(s)"
+                }.onSuccess { msg ->
+                    _effects.trySend(SettingsEffect.ShowMessage(msg))
+                    refreshSummary()
+                }.onFailure { err ->
+                    _effects.trySend(SettingsEffect.ShowMessage(err.message ?: "Failed to restore backup"))
+                }
+            } finally {
+                isBackupBusy = false
             }
         }
     }
 
     fun clearCache() {
+        if (isClearingCache) return
+        isClearingCache = true
         viewModelScope.launch {
-            backupRepository.clearAllCaches()
-            _effects.trySend(SettingsEffect.ShowMessage("Cache cleared"))
+            try {
+                suspendRunCatching { backupRepository.clearAllCaches() }
+                    .onSuccess { _effects.trySend(SettingsEffect.ShowMessage("Cache cleared")) }
+                    .onFailure { _effects.trySend(SettingsEffect.ShowMessage(it.message ?: "Failed to clear cache")) }
+            } finally {
+                isClearingCache = false
+            }
         }
     }
 
     fun clearWatchHistory() {
+        if (isClearingHistory) return
+        isClearingHistory = true
         viewModelScope.launch {
-            catalogRepository.clearWatchHistory()
-            _effects.trySend(SettingsEffect.ShowMessage("Watch history cleared"))
+            try {
+                suspendRunCatching { watchProgressRepository.clearWatchHistory() }
+                    .onSuccess { _effects.trySend(SettingsEffect.ShowMessage("Watch history cleared")) }
+                    .onFailure { _effects.trySend(SettingsEffect.ShowMessage(it.message ?: "Failed to clear history")) }
+            } finally {
+                isClearingHistory = false
+            }
         }
     }
 
     fun refreshSummary() {
         viewModelScope.launch {
-            refreshExtensionSummary(_state.value.preferences)
+            suspendRunCatching { refreshExtensionSummary(_state.value.preferences) }
         }
     }
 

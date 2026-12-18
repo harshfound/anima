@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.Locale
 
 /**
  * Manages Anima's dynamic domain mirror registry (`mirrors.json`) respecting `ttlSeconds`.
@@ -37,7 +38,7 @@ class MirrorRegistryManager(
     fun getMirrors(serviceId: String): List<String> {
         val registry = cachedRegistry ?: loadBundledFallbackOnly()
         val entry = registry.services[serviceId]
-            ?: registry.services[serviceId.lowercase()]
+            ?: registry.services[serviceId.lowercase(Locale.ROOT)]
             ?: return emptyList()
         return entry.candidates()
     }

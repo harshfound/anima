@@ -30,8 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anima.app.R
 import com.anima.app.core.designsystem.components.AnimaAsyncImage
+import com.anima.app.core.designsystem.components.AnimaIcons
 import com.anima.app.core.designsystem.components.MonochromePill
 import com.anima.app.core.designsystem.components.PillTone
 import com.anima.app.core.designsystem.theme.AnimaColors
@@ -249,7 +249,7 @@ internal fun AddonAvatar(logoModel: String?) {
             AnimaAsyncImage(url = logoModel, contentDescription = null, modifier = Modifier.fillMaxSize())
         } else {
             Icon(
-                painter = painterResource(R.drawable.ic_player_server),
+                painter = painterResource(AnimaIcons.Server),
                 contentDescription = null,
                 tint = AnimaColors.TextMuted,
                 modifier = Modifier.size(20.dp),

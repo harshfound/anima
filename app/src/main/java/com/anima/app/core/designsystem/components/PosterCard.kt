@@ -32,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anima.app.R
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.designsystem.theme.animaCombinedPressScale
 import com.anima.app.core.model.AnimeCard
@@ -195,7 +194,7 @@ fun PosterCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_bookmark_filled),
+                        painter = painterResource(AnimaIcons.BookmarkFilled),
                         contentDescription = "In My List",
                         tint = AnimaColors.PrimaryAccent,
                         modifier = Modifier.size(11.dp),
@@ -219,7 +218,7 @@ fun PosterCard(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_star),
+                        painter = painterResource(AnimaIcons.Star),
                         contentDescription = null,
                         tint = CardStarGold,
                         modifier = Modifier.size(9.dp),

@@ -16,7 +16,6 @@ val playerModule = module {
             httpClient = get(),
             headerRegistry = get(),
             downloadDao = get(),
-            addonRepository = get(),
             preferencesStore = get(),
             applicationScope = get(),
             json = getOrNull<Json>() ?: UserPreferencesStore.DefaultJson,
@@ -37,7 +36,8 @@ val playerModule = module {
         PlayerViewModel(
             playerManager = get(),
             addonRepository = get(),
-            catalogRepository = get(),
+            animeDetailService = get(),
+            watchProgressRepository = get(),
             preferencesStore = get(),
             downloadStore = get(),
             applicationScope = get(),

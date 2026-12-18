@@ -1,6 +1,6 @@
 package com.anima.app.di
 
-import com.anima.app.feature.details.DetailsViewModel
+import com.anima.app.feature.details.state.DetailsViewModel
 import com.anima.app.feature.explore.ExploreViewModel
 import com.anima.app.feature.extensions.ExtensionsViewModel
 import com.anima.app.feature.home.HomeViewModel
@@ -18,12 +18,26 @@ val uiModule = module {
             cfChallengeSolver = get(),
         )
     }
-    viewModel { HomeViewModel(catalogRepository = get()) }
-    viewModel { ScheduleViewModel(catalogRepository = get()) }
-    viewModel { ExploreViewModel(catalogRepository = get()) }
+    viewModel {
+        HomeViewModel(
+            homeCatalogService = get(),
+            animeDetailService = get(),
+            watchProgressRepository = get(),
+            catalogRepository = get(),
+        )
+    }
+    viewModel {
+        ScheduleViewModel(
+            catalogSearchService = get(),
+            watchProgressRepository = get(),
+        )
+    }
+    viewModel { ExploreViewModel(catalogSearchService = get()) }
     viewModel {
         DetailsViewModel(
-            catalogRepository = get(),
+            animeDetailService = get(),
+            watchProgressRepository = get(),
+            seedCardCache = get(),
             preferencesStore = get(),
             downloadStore = get(),
             addonRepository = get(),
@@ -31,7 +45,7 @@ val uiModule = module {
     }
     viewModel {
         LibraryViewModel(
-            catalogRepository = get(),
+            watchProgressRepository = get(),
             downloadStore = get(),
         )
     }
@@ -40,7 +54,7 @@ val uiModule = module {
             preferencesStore = get(),
             addonRepository = get(),
             backupRepository = get(),
-            catalogRepository = get(),
+            watchProgressRepository = get(),
             downloadStore = get(),
             dubInfoRepository = get(),
         )

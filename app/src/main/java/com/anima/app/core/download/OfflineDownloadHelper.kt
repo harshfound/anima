@@ -1,5 +1,6 @@
 package com.anima.app.core.download
 
+import com.anima.app.core.common.sanitizeId
 import com.anima.app.core.data.DownloadEntity
 import com.anima.app.core.model.DownloadStatus
 import com.anima.app.core.model.LocalSubtitleAsset
@@ -15,7 +16,6 @@ data class OfflinePlaybackPlan(
 )
 
 object OfflineDownloadHelper {
-    private val safeIdRegex = Regex("[^A-Za-z0-9_.-]")
 
     fun buildDownloadId(
         animePrimaryId: String,
@@ -28,7 +28,7 @@ object OfflineDownloadHelper {
     }
 
     fun sanitizePathSegment(downloadId: String): String =
-        downloadId.replace(safeIdRegex, "_").take(96).ifBlank { "ep_download" }
+        downloadId.sanitizeId(fallback = "ep_download", maxLength = 96)
 
     fun mapMedia3State(state: Int, stopReason: Int): DownloadStatus = when (state) {
         0 -> DownloadStatus.QUEUED // Download.STATE_QUEUED
@@ -82,15 +82,5 @@ object OfflineDownloadHelper {
         "SSA" -> SubtitleFormat.SSA
         "SRT" -> SubtitleFormat.SRT
         else -> SubtitleFormat.VTT
-    }
-
-    fun formatBytes(bytes: Long): String {
-        val safe = bytes.coerceAtLeast(0L)
-        return when {
-            safe < 1024L -> "$safe B"
-            safe < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", safe / 1024.0)
-            safe < 1024L * 1024L * 1024L -> String.format(Locale.US, "%.1f MB", safe / (1024.0 * 1024.0))
-            else -> String.format(Locale.US, "%.2f GB", safe / (1024.0 * 1024.0 * 1024.0))
-        }
     }
 }

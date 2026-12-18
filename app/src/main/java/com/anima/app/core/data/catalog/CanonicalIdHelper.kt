@@ -3,6 +3,7 @@ package com.anima.app.core.data
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.CanonicalIds
+import java.util.Locale
 
 object CanonicalIdHelper {
     private val IMDB_REGEX = Regex("^tt\\d+$", RegexOption.IGNORE_CASE)
@@ -12,14 +13,14 @@ object CanonicalIdHelper {
         val parsedAnilist = parsePrefixedInt(trimmed, "anilist:")
         val parsedMal = parsePrefixedInt(trimmed, "mal:")
         val parsedKitsu = parsePrefixedInt(trimmed, "kitsu:")
-        val parsedImdb = if (trimmed.lowercase().startsWith("imdb:")) {
+        val parsedImdb = if (trimmed.lowercase(Locale.ROOT).startsWith("imdb:")) {
             trimmed.substringAfter(":").takeIf { IMDB_REGEX.matches(it) }
         } else if (IMDB_REGEX.matches(trimmed)) {
             trimmed
         } else {
             null
         }
-        val parsedAnimePlanet = if (trimmed.lowercase().startsWith("animeplanet:")) {
+        val parsedAnimePlanet = if (trimmed.lowercase(Locale.ROOT).startsWith("animeplanet:")) {
             trimmed.substringAfter(":").trim().takeIf { it.isNotEmpty() }
         } else {
             null

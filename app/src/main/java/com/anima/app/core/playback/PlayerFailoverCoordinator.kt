@@ -193,8 +193,8 @@ internal class PlayerFailoverCoordinator(
         val next = StreamSelector.selectNextFailoverSource(rankedCandidates, failedKeys)
         if (next != null) {
             lastAutoSwitchElapsedMs = nowElapsed
-            val fromName = current?.let { StreamLabelSanitizer.formatStreamTitle(it) } ?: "Server"
-            val toName = StreamLabelSanitizer.formatStreamTitle(next)
+            val fromName = current?.let { StreamFormatting.formatStreamTitle(it) } ?: "Server"
+            val toName = StreamFormatting.formatStreamTitle(next)
             log.w(error) { "Stream $fromName failed ($reason); failing over to $toName at ${resumePos}ms" }
             managerScope.launch {
                 events.emit(PlayerManagerEvent.Failover(fromServer = fromName, toServer = toName, reason = reason))

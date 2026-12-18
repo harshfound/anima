@@ -1,5 +1,7 @@
 package com.anima.app.core.network
 
+import java.util.Locale
+
 internal data class HttpFetchRequest(
     val url: String,
     val method: String = "GET",
@@ -70,7 +72,7 @@ internal object HttpFetchHeaderSupport {
         val grouped = linkedMapOf<String, MutableList<String>>()
         val setCookies = mutableListOf<String>()
         for (entry in entries) {
-            val key = entry.key.lowercase()
+            val key = entry.key.lowercase(Locale.ROOT)
             if (key.startsWith(":") || key == "content-encoding" || key == "content-length") continue
             if (key == "set-cookie") setCookies += entry.value
             grouped.getOrPut(key) { mutableListOf() }.add(entry.value)
@@ -84,7 +86,7 @@ internal object HttpFetchHeaderSupport {
     }
 
     fun isForbiddenHttp2RequestHeader(name: String): Boolean {
-        return when (name.trim().lowercase()) {
+        return when (name.trim().lowercase(Locale.ROOT)) {
             "accept-encoding",
             "content-length",
             "connection",

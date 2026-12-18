@@ -1,8 +1,19 @@
 package com.anima.app.core.engine
 
 import android.annotation.SuppressLint
+import okio.ByteString.Companion.decodeBase64
+import okio.ByteString.Companion.toByteString
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+import java.util.zip.Inflater
+import java.util.zip.InflaterInputStream
+import java.util.zip.ZipException
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -10,37 +21,94 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Hash, HMAC, RFC 2898 PBKDF2-HMAC-SHA256, RFC 5869 HKDF-SHA256, and AES-CBC/GCM/CTR/ECB
- * cryptographic primitives (plus delegation to [EngineCryptoCompression]) for Anima `v1.1.0`.
+ * Hash, HMAC, RFC 2898 PBKDF2-HMAC-SHA256, RFC 5869 HKDF-SHA256, AES-CBC/GCM/CTR/ECB,
+ * lossless binary compression, XOR, and Base64 (`NO_WRAP`) primitives for `AnimaHost` `v1.1.0`.
  */
 internal object EngineCrypto {
     private const val GCM_TAG_BITS = 128
+    private const val BUFFER_SIZE = 8192
     private val secureRandom = SecureRandom()
 
-    fun xor(bytes: ByteArray, key: ByteArray): ByteArray = EngineCryptoCompression.xor(bytes, key)
-    fun xor(bytes: ByteArray, keyUtf8: String): ByteArray = EngineCryptoCompression.xor(bytes, keyUtf8)
-    fun gzip(bytes: ByteArray): ByteArray = EngineCryptoCompression.gzip(bytes)
-    fun gunzip(bytes: ByteArray): ByteArray = EngineCryptoCompression.gunzip(bytes)
-    fun gunzipBase64ToUtf8(bytesBase64: String): String = EngineCryptoCompression.gunzipBase64ToUtf8(bytesBase64)
+    fun xor(bytes: ByteArray, key: ByteArray): ByteArray {
+        require(key.isNotEmpty()) { "XOR key must not be empty" }
+        val out = ByteArray(bytes.size)
+        val keyLen = key.size
+        for (i in bytes.indices) {
+            out[i] = (bytes[i].toInt() xor key[i % keyLen].toInt()).toByte()
+        }
+        return out
+    }
+
+    fun xor(bytes: ByteArray, keyUtf8: String): ByteArray =
+        xor(bytes, keyUtf8.encodeToByteArray())
+
+    fun gzip(bytes: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream(bytes.size)
+        GZIPOutputStream(out).use { gzip -> gzip.write(bytes) }
+        return out.toByteArray()
+    }
+
+    fun gunzip(bytes: ByteArray): ByteArray =
+        GZIPInputStream(ByteArrayInputStream(bytes)).use { gzip ->
+            readAllBytes(gzip, bytes.size * 2)
+        }
+
+    fun gunzipBase64ToUtf8(bytesBase64: String): String =
+        gunzip(base64Decode(bytesBase64)).decodeToString()
+
     fun xorAndGunzipToUtf8(bytes: ByteArray, keyUtf8: String): String =
-        EngineCryptoCompression.xorAndGunzipToUtf8(bytes, keyUtf8)
+        gunzip(xor(bytes, keyUtf8)).decodeToString()
+
     fun xorAndGunzipBase64ToUtf8(bytesBase64: String, keyUtf8: String): String =
-        EngineCryptoCompression.xorAndGunzipBase64ToUtf8(bytesBase64, keyUtf8)
+        xorAndGunzipToUtf8(base64Decode(bytesBase64), keyUtf8)
+
     fun encodeGzipAndXor(text: String, keyUtf8: String): ByteArray =
-        EngineCryptoCompression.encodeGzipAndXor(text, keyUtf8)
-    fun inflateBase64ToUtf8(bytesBase64: String): String = EngineCryptoCompression.inflateBase64ToUtf8(bytesBase64)
-    fun base64Encode(bytes: ByteArray): String = EngineCryptoCompression.base64Encode(bytes)
-    fun base64UrlEncode(bytes: ByteArray): String = EngineCryptoCompression.base64UrlEncode(bytes)
-    fun base64Decode(encoded: String): ByteArray = EngineCryptoCompression.base64Decode(encoded)
-    fun base64EncodeUtf8(utf8: String): String = EngineCryptoCompression.base64EncodeUtf8(utf8)
-    fun base64DecodeToUtf8(base64: String): String = EngineCryptoCompression.base64DecodeToUtf8(base64)
+        xor(gzip(text.encodeToByteArray()), keyUtf8)
+
+    fun inflateBase64ToUtf8(bytesBase64: String): String {
+        val raw = base64Decode(bytesBase64)
+        return try {
+            val zlibInflater = Inflater(false)
+            try {
+                InflaterInputStream(ByteArrayInputStream(raw), zlibInflater).use { stream ->
+                    readAllBytes(stream, raw.size * 2).decodeToString()
+                }
+            } finally {
+                zlibInflater.end()
+            }
+        } catch (_: ZipException) {
+            val rawInflater = Inflater(true)
+            try {
+                InflaterInputStream(ByteArrayInputStream(raw), rawInflater).use { stream ->
+                    readAllBytes(stream, raw.size * 2).decodeToString()
+                }
+            } finally {
+                rawInflater.end()
+            }
+        }
+    }
+
+    fun base64Encode(bytes: ByteArray): String = bytes.toByteString().base64()
+
+    fun base64UrlEncode(bytes: ByteArray): String =
+        bytes.toByteString().base64Url().trimEnd('=')
+
+    fun base64Decode(encoded: String): ByteArray {
+        val sanitized = encoded.trim()
+        return sanitized.decodeBase64()?.toByteArray()
+            ?: throw IllegalArgumentException("Invalid Base64 input")
+    }
+
+    fun base64EncodeUtf8(utf8: String): String = base64Encode(utf8.encodeToByteArray())
+
+    fun base64DecodeToUtf8(base64: String): String = base64Decode(base64).decodeToString()
 
     fun sha256Hex(bytes: ByteArray): String = hash("SHA-256", bytes, "hex")
 
     fun sha256Hex(text: String): String = sha256Hex(text.encodeToByteArray())
 
     fun hash(algorithm: String, bytes: ByteArray, encoding: String = "hex"): String {
-        val normalized = when (algorithm.trim().uppercase()) {
+        val normalized = when (algorithm.trim().uppercase(Locale.US)) {
             "SHA-256", "SHA256" -> "SHA-256"
             "SHA-1", "SHA1" -> "SHA-1"
             "MD5" -> "MD5"
@@ -59,7 +127,7 @@ internal object EngineCrypto {
         dataBytes: ByteArray,
         encoding: String = "hex",
     ): String {
-        val normalizedAlg = when (algorithm.trim().uppercase()) {
+        val normalizedAlg = when (algorithm.trim().uppercase(Locale.US)) {
             "SHA256", "SHA-256", "HMACSHA256", "HMAC-SHA256" -> "HmacSHA256"
             "SHA1", "SHA-1", "HMACSHA1", "HMAC-SHA1" -> "HmacSHA1"
             "SHA512", "SHA-512", "HMACSHA512", "HMAC-SHA512" -> "HmacSHA512"
@@ -158,10 +226,10 @@ internal object EngineCrypto {
     }
 
     fun encodeDigest(bytes: ByteArray, encoding: String): String =
-        when (encoding.trim().lowercase()) {
+        when (encoding.trim().lowercase(Locale.US)) {
             "base64" -> base64Encode(bytes)
             "base64url", "base64-url" -> base64UrlEncode(bytes)
-            "hex", "" -> bytes.joinToString(separator = "") { b -> "%02x".format(b) }
+            "hex", "" -> bytes.joinToString(separator = "") { b -> "%02x".format(Locale.US, b) }
             else -> throw IllegalArgumentException("Unsupported digest encoding: $encoding")
         }
 
@@ -242,7 +310,7 @@ internal object EngineCrypto {
     ): ByteArray {
         val cipherBytes = base64Decode(cipherBase64)
         val keyBytes = base64Decode(keyBase64)
-        return when (mode.trim().uppercase()) {
+        return when (mode.trim().uppercase(Locale.US)) {
             "AES-ECB", "ECB" -> decryptEcb(cipherBytes, keyBytes)
             "AES-GCM", "GCM" -> decryptGcm(cipherBytes, keyBytes, base64Decode(ivBase64))
             "AES-CTR", "CTR" -> decryptCtr(cipherBytes, keyBytes, base64Decode(ivBase64))
@@ -267,7 +335,7 @@ internal object EngineCrypto {
         val plainBytes = base64Decode(plainBase64)
         val keyBytes = base64Decode(keyBase64)
         val ivBytes = base64Decode(ivBase64)
-        val out = when (mode.trim().uppercase()) {
+        val out = when (mode.trim().uppercase(Locale.US)) {
             "AES-GCM", "GCM" -> encryptGcm(plainBytes, keyBytes, ivBytes).first
             "AES-CBC", "CBC" -> encryptCbc(plainBytes, keyBytes, ivBytes)
             "AES-CTR", "CTR" -> encryptCtr(plainBytes, keyBytes, ivBytes)
@@ -275,4 +343,15 @@ internal object EngineCrypto {
         }
         return base64Encode(out)
     }
+
+    private fun readAllBytes(input: InputStream, initialCapacity: Int): ByteArray =
+        ByteArrayOutputStream(initialCapacity.coerceAtLeast(64)).use { out ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        }
 }

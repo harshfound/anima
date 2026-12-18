@@ -1,12 +1,12 @@
 package com.anima.app.feature
 
-import com.anima.app.core.data.MergedEpisode
 import com.anima.app.core.data.SeasonGraphNode
 import com.anima.app.core.model.AnimeFormat
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.AnimeRelation
 import com.anima.app.core.model.AudioCategory
 import com.anima.app.core.model.CanonicalIds
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.core.model.RelationType
 import com.anima.app.core.model.SettingField
 import com.anima.app.core.model.StreamFormat
@@ -14,8 +14,8 @@ import com.anima.app.core.model.StreamPresentation
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleFormat
 import com.anima.app.core.model.SubtitleTrack
-import com.anima.app.feature.details.DetailsDownloadResolver
-import com.anima.app.feature.details.DetailsSeasonMapper
+import com.anima.app.feature.details.state.DetailsDownloadResolver
+import com.anima.app.feature.details.state.DetailsSeasonMapper
 import com.anima.app.feature.extensions.ActiveExtensionSettingsSheet
 import com.anima.app.feature.extensions.ExtensionsStateAssembler
 import com.anima.app.feature.player.state.PlayerStreamHelper

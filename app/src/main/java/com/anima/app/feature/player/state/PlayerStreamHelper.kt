@@ -1,17 +1,18 @@
 package com.anima.app.feature.player.state
 
+import com.anima.app.core.common.Formatters
 import com.anima.app.core.data.AnimePlaybackPrefsEntity
-import com.anima.app.core.data.MergedEpisode
 import com.anima.app.core.data.SeasonGraphNode
-import com.anima.app.core.model.AnimeFormat
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.ManifestAddon
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.core.model.PlayCategory
 import com.anima.app.core.model.RelationType
 import com.anima.app.core.model.StreamPresentation
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleTrack
 import com.anima.app.core.playback.StreamSelector
+import java.util.Locale
 
 internal data class StreamCategoryCounts(
     val subCount: Int,
@@ -174,7 +175,7 @@ internal object PlayerStreamHelper {
         val seenIds = hashSetOf<String>()
         val seasonItems = nodes.map { node ->
             seenIds += node.animeId
-            val metaLine = formatMetaLine(node.year, node.format, node.episodeCount)
+            val metaLine = Formatters.formatMetaLine(node.year, node.format.name, node.episodeCount)
             WatchOrderItem(
                 animeId = node.animeId,
                 title = node.title,
@@ -188,13 +189,13 @@ internal object PlayerStreamHelper {
             .asSequence()
             .filter { it.relationType in watchOrderRelationTypes && seenIds.add(it.id) }
             .map { rel ->
-                val badge = rel.relationType.name.lowercase().replace('_', ' ')
-                    .replaceFirstChar { c -> c.uppercase() }
+                val badge = rel.relationType.name.lowercase(Locale.ROOT).replace('_', ' ')
+                    .replaceFirstChar { c -> c.uppercase(Locale.ROOT) }
                 WatchOrderItem(
                     animeId = rel.id,
                     title = rel.title,
                     badge = badge,
-                    metaLine = formatMetaLine(rel.year, rel.format, rel.episodeCount),
+                    metaLine = Formatters.formatMetaLine(rel.year, rel.format.name, rel.episodeCount),
                     posterUrl = rel.poster,
                     isCurrent = false,
                 )
@@ -203,14 +204,4 @@ internal object PlayerStreamHelper {
         val combinedOrder = (seasonItems + relationItems).filter { it.animeId.isNotBlank() }
         return seasonItems to combinedOrder
     }
-
-    private fun formatMetaLine(
-        year: Int?,
-        format: AnimeFormat,
-        episodeCount: Int?,
-    ): String? = listOfNotNull(
-        year?.toString(),
-        format.takeIf { it != AnimeFormat.UNKNOWN }?.name?.replace('_', ' '),
-        episodeCount?.takeIf { it > 0 }?.let { "$it Eps" },
-    ).joinToString(" · ").ifBlank { null }
 }

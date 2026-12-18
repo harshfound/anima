@@ -19,7 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.anima.app.core.data.MergedEpisode
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.core.model.PlayCategory
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleStyleConfig

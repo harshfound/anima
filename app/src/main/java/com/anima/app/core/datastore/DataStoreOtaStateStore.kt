@@ -18,6 +18,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.Locale
 
 private val Context.animaOtaDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "anima_ota_state",
@@ -158,7 +159,7 @@ class DataStoreOtaStateStore(
     }
 
     private fun addonKey(addonId: String) =
-        stringPreferencesKey("addon_state_${addonId.trim().lowercase()}")
+        stringPreferencesKey("addon_state_${addonId.trim().lowercase(Locale.ROOT)}")
 
     private fun repoManifestKey(repoUrl: String) =
         stringPreferencesKey("repo_manifest_${sha256Hex(repoUrl.trim())}")

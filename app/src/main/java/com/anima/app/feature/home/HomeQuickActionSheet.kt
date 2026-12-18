@@ -35,9 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anima.app.R
 import com.anima.app.core.data.ContinueWatchingItem
 import com.anima.app.core.designsystem.components.AnimaAsyncImage
+import com.anima.app.core.designsystem.components.AnimaIcons
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.model.AnimeCard
 import java.util.Locale
@@ -96,7 +96,7 @@ internal fun ContinueWatchingActionSheet(
                     )
                     val epSubtitle = item.entry.episodeTitle?.takeIf { it.isNotBlank() }
                         ?.let { "Episode ${item.targetEpisodeNumber} · $it" }
-                        ?: "Episode ${item.targetEpisodeNumber} · ${item.category.uppercase()}"
+                        ?: "Episode ${item.targetEpisodeNumber} · ${item.category.uppercase(Locale.US)}"
                     Text(
                         text = epSubtitle,
                         style = MaterialTheme.typography.bodySmall,
@@ -111,22 +111,22 @@ internal fun ContinueWatchingActionSheet(
             Spacer(modifier = Modifier.height(2.dp))
 
             QuickActionRow(
-                iconRes = R.drawable.ic_play,
+                iconRes = AnimaIcons.Play,
                 label = if (item.isUpNext) "Play Episode ${item.targetEpisodeNumber}" else "Resume Episode ${item.targetEpisodeNumber}",
                 onClick = { onDismiss(); onPlay() },
             )
             QuickActionRow(
-                iconRes = R.drawable.ic_info,
+                iconRes = AnimaIcons.Info,
                 label = "View Details & Episodes",
                 onClick = { onDismiss(); onOpenDetails() },
             )
             QuickActionRow(
-                iconRes = R.drawable.ic_check,
+                iconRes = AnimaIcons.Check,
                 label = "Mark Episode ${item.targetEpisodeNumber} Watched",
                 onClick = { onDismiss(); onMarkCompleted() },
             )
             QuickActionRow(
-                iconRes = R.drawable.ic_delete,
+                iconRes = AnimaIcons.Delete,
                 label = "Remove from Continue Watching",
                 tint = AnimaColors.SemanticError,
                 onClick = { onDismiss(); onRemove() },
@@ -211,17 +211,17 @@ internal fun PosterQuickActionSheet(
             Spacer(modifier = Modifier.height(2.dp))
 
             QuickActionRow(
-                iconRes = R.drawable.ic_play,
+                iconRes = AnimaIcons.Play,
                 label = "Watch Episode 1",
                 onClick = { onDismiss(); onWatchNow() },
             )
             QuickActionRow(
-                iconRes = R.drawable.ic_info,
+                iconRes = AnimaIcons.Info,
                 label = "View Details & Episodes",
                 onClick = { onDismiss(); onOpenDetails() },
             )
             QuickActionRow(
-                iconRes = if (isSaved) R.drawable.ic_check else R.drawable.ic_plus,
+                iconRes = if (isSaved) AnimaIcons.Check else AnimaIcons.Add,
                 label = if (isSaved) "Remove from My List" else "Add to My List",
                 onClick = { onDismiss(); onToggleLibrary() },
             )

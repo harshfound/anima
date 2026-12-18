@@ -1,5 +1,6 @@
 package com.anima.app.core.engine
 
+import androidx.compose.runtime.Immutable
 import com.anima.app.core.model.DiagnosticCode
 import com.anima.app.core.model.DiagnosticEvent
 import kotlinx.coroutines.TimeoutCancellationException
@@ -8,6 +9,37 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
+
+enum class HealthStatus {
+    UNKNOWN,
+    HEALTHY,
+    DEGRADED,
+    FAILING,
+}
+
+@Immutable
+data class AddonRuntimeHealth(
+    val addonId: String,
+    val lastLatencyMs: Long? = null,
+    val lastStatus: HealthStatus = HealthStatus.UNKNOWN,
+    val successCount: Int = 0,
+    val failureCount: Int = 0,
+    val lastError: String? = null,
+    val lastDiagnosticCode: DiagnosticCode? = null,
+    val diagnostics: List<DiagnosticEvent> = emptyList(),
+    val lastCheckedEpochMs: Long? = null,
+)
+
+@Immutable
+data class AddonTestResult(
+    val addonId: String,
+    val success: Boolean,
+    val latencyMs: Long,
+    val itemCount: Int = 0,
+    val diagnosticCode: DiagnosticCode = if (success) DiagnosticCode.OK else DiagnosticCode.INTERNAL_ERROR,
+    val diagnostics: List<DiagnosticEvent> = emptyList(),
+    val errorMessage: String? = null,
+)
 
 internal class AddonHealthTracker {
     private val healthByAddon = ConcurrentHashMap<String, AddonRuntimeHealth>()

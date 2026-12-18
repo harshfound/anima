@@ -9,7 +9,13 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -25,14 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Brightness6
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.Replay10
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.anima.app.core.playback.PlaybackProgressState
 import kotlinx.coroutines.Job
@@ -66,12 +65,13 @@ internal fun PlayerGestureOverlay(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val edgeDeadZonePx = with(density) { 24.dp.toPx() }
-    val verticalDeadZonePx = with(density) { if (isLandscape) 28.dp.toPx() else 12.dp.toPx() }
+    val verticalDeadZonePx by rememberUpdatedState(with(density) { if (isLandscape) 28.dp.toPx() else 12.dp.toPx() })
 
-    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var doubleTapAccumSec by remember { mutableIntStateOf(0) }
     var doubleTapSide by remember { mutableIntStateOf(0) }
     var doubleTapResetJob by remember { mutableStateOf<Job?>(null) }
+    var singleTapJob by remember { mutableStateOf<Job?>(null) }
+    var lastTapUpElapsed by remember { mutableLongStateOf(0L) }
 
     var hudBrightnessVisible by remember { mutableStateOf(false) }
     var hudBrightnessValue by remember { mutableFloatStateOf(brightnessFraction) }
@@ -96,6 +96,25 @@ internal fun PlayerGestureOverlay(
     val currentOnBrightness by rememberUpdatedState(onBrightnessChange)
     val currentOnAudio by rememberUpdatedState(onAudioLevelChange)
 
+    LaunchedEffect(currentLocked) {
+        if (currentLocked) {
+            hudBrightnessVisible = false
+            hudVolumeVisible = false
+            hudScrubVisible = false
+            doubleTapAccumSec = 0
+            doubleTapSide = 0
+            if (is2xSpeedActive) currentOn2x(false)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            doubleTapResetJob?.cancel()
+            singleTapJob?.cancel()
+            currentOn2x(false)
+        }
+    }
+
     fun triggerSeekPulse(side: Int) {
         doubleTapAccumSec = if (doubleTapSide == side) doubleTapAccumSec + 10 else 10
         doubleTapSide = side
@@ -108,18 +127,14 @@ internal fun PlayerGestureOverlay(
         }
     }
 
-    var singleTapJob by remember { mutableStateOf<Job?>(null) }
-    var lastTapUpElapsed by remember { mutableLongStateOf(0L) }
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onSizeChanged { canvasSize = it }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val w = canvasSize.width.toFloat().coerceAtLeast(1f)
-                    val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val h = size.height.toFloat().coerceAtLeast(1f)
                     val startX = down.position.x
                     val startY = down.position.y
 
@@ -141,7 +156,7 @@ internal fun PlayerGestureOverlay(
                     val longPressJob = if (!currentLocked) {
                         scope.launch {
                             delay(340L)
-                            if (axis == DragAxis.NONE) {
+                            if (axis == DragAxis.NONE && !currentLocked) {
                                 holding2x = true
                                 singleTapJob?.cancel()
                                 currentOn2x(true)
@@ -152,165 +167,130 @@ internal fun PlayerGestureOverlay(
                     }
 
                     var lastX = startX
-                    var lastY: Float
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                        if (change == null || change.changedToUpIgnoreConsumed() || !change.pressed) break
-                        lastX = change.position.x
-                        lastY = change.position.y
-                        val dxTotal = lastX - startX
-                        val dyTotal = lastY - startY
+                    var completedUp = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                            if (change == null || change.changedToUpIgnoreConsumed() || !change.pressed) {
+                                completedUp = true
+                                break
+                            }
+                            lastX = change.position.x
+                            val dyTotal = change.position.y - startY
+                            val dxTotal = lastX - startX
 
-                        if (!currentLocked && !holding2x && axis == DragAxis.NONE &&
-                            (abs(dxTotal) > touchSlop || abs(dyTotal) > touchSlop)
-                        ) {
-                            longPressJob?.cancel()
-                            axis = when {
-                                abs(dxTotal) > abs(dyTotal) * 1.25f -> {
-                                    if (scrubDurationMs > 0L) {
-                                        hudScrubVisible = true
-                                        hudScrubTargetMs = scrubStartPosMs
-                                        hudScrubDeltaMs = 0L
+                            if (!currentLocked && !holding2x && axis == DragAxis.NONE &&
+                                (abs(dxTotal) > touchSlop || abs(dyTotal) > touchSlop)
+                            ) {
+                                longPressJob?.cancel()
+                                axis = when {
+                                    abs(dxTotal) > abs(dyTotal) * 1.25f -> {
+                                        if (scrubDurationMs > 0L) {
+                                            hudScrubVisible = true
+                                            hudScrubTargetMs = scrubStartPosMs
+                                            hudScrubDeltaMs = 0L
+                                        }
+                                        DragAxis.HORIZONTAL
                                     }
-                                    DragAxis.HORIZONTAL
+                                    startX < w * 0.5f && currentLandscape -> {
+                                        dragStartBrightness = currentBrightness
+                                        hudBrightnessValue = dragStartBrightness
+                                        hudBrightnessVisible = true
+                                        DragAxis.BRIGHTNESS
+                                    }
+                                    startX >= w * 0.5f -> {
+                                        dragStartAudio = currentAudio
+                                        hudVolumeValue = dragStartAudio
+                                        hudVolumeVisible = true
+                                        DragAxis.VOLUME
+                                    }
+                                    else -> DragAxis.NONE
                                 }
-                                startX < w * 0.5f && currentLandscape -> {
-                                    dragStartBrightness = currentBrightness
-                                    hudBrightnessValue = dragStartBrightness
-                                    hudBrightnessVisible = true
-                                    DragAxis.BRIGHTNESS
+                            }
+
+                            when (axis) {
+                                DragAxis.HORIZONTAL -> {
+                                    change.consume()
+                                    if (scrubDurationMs > 0L) {
+                                        val deltaMs = ((dxTotal / w) * 90_000f).roundToLong()
+                                        val target = (scrubStartPosMs + deltaMs).coerceIn(0L, scrubDurationMs)
+                                        hudScrubTargetMs = target
+                                        hudScrubDeltaMs = target - scrubStartPosMs
+                                    }
                                 }
-                                startX >= w * 0.5f -> {
-                                    dragStartAudio = currentAudio
-                                    hudVolumeValue = dragStartAudio
-                                    hudVolumeVisible = true
-                                    DragAxis.VOLUME
+                                DragAxis.BRIGHTNESS -> {
+                                    change.consume()
+                                    val nextB = (dragStartBrightness + (-dyTotal / (h * 0.72f))).coerceIn(0.02f, 1.0f)
+                                    hudBrightnessValue = nextB
+                                    currentOnBrightness(nextB)
                                 }
-                                else -> DragAxis.NONE
+                                DragAxis.VOLUME -> {
+                                    change.consume()
+                                    val nextA = (dragStartAudio + (-dyTotal / (h * 0.72f)) * 1.5f).coerceIn(0.0f, 1.5f)
+                                    hudVolumeValue = nextA
+                                    currentOnAudio(nextA)
+                                }
+                                DragAxis.NONE -> Unit
                             }
                         }
 
-                        when (axis) {
-                            DragAxis.HORIZONTAL -> {
-                                change.consume()
-                                if (scrubDurationMs > 0L) {
-                                    val deltaMs = ((dxTotal / w) * 90_000f).roundToLong()
-                                    val target = (scrubStartPosMs + deltaMs).coerceIn(0L, scrubDurationMs)
-                                    hudScrubTargetMs = target
-                                    hudScrubDeltaMs = target - scrubStartPosMs
+                        if (!holding2x && completedUp) {
+                            when (axis) {
+                                DragAxis.HORIZONTAL -> {
+                                    if (scrubDurationMs > 0L && abs(hudScrubDeltaMs) >= 400L) currentOnSeekTo(hudScrubTargetMs)
                                 }
-                            }
-                            DragAxis.BRIGHTNESS -> {
-                                change.consume()
-                                val nextB = (dragStartBrightness + (-dyTotal / (h * 0.72f))).coerceIn(0.02f, 1.0f)
-                                hudBrightnessValue = nextB
-                                currentOnBrightness(nextB)
-                            }
-                            DragAxis.VOLUME -> {
-                                change.consume()
-                                val nextA = (dragStartAudio + (-dyTotal / (h * 0.72f)) * 1.5f).coerceIn(0.0f, 1.5f)
-                                hudVolumeValue = nextA
-                                currentOnAudio(nextA)
-                            }
-                            DragAxis.NONE -> Unit
-                        }
-                    }
-
-                    longPressJob?.cancel()
-                    if (holding2x) {
-                        currentOn2x(false)
-                        return@awaitEachGesture
-                    }
-
-                    when (axis) {
-                        DragAxis.HORIZONTAL -> {
-                            hudScrubVisible = false
-                            if (scrubDurationMs > 0L && abs(hudScrubDeltaMs) >= 400L) currentOnSeekTo(hudScrubTargetMs)
-                        }
-                        DragAxis.BRIGHTNESS -> hudBrightnessVisible = false
-                        DragAxis.VOLUME -> hudVolumeVisible = false
-                        DragAxis.NONE -> {
-                            val now = SystemClock.elapsedRealtime()
-                            if ((now - lastTapUpElapsed) <= 250L && !currentLocked) {
-                                singleTapJob?.cancel()
-                                lastTapUpElapsed = 0L
-                                when {
-                                    lastX < w * 0.35f -> triggerSeekPulse(-1)
-                                    lastX > w * 0.65f -> triggerSeekPulse(1)
-                                    else -> currentOnPlayPause()
+                                DragAxis.NONE -> {
+                                    val now = SystemClock.elapsedRealtime()
+                                    if ((now - lastTapUpElapsed) <= 250L && !currentLocked) {
+                                        singleTapJob?.cancel()
+                                        lastTapUpElapsed = 0L
+                                        when {
+                                            lastX < w * 0.35f -> triggerSeekPulse(-1)
+                                            lastX > w * 0.65f -> triggerSeekPulse(1)
+                                            else -> currentOnPlayPause()
+                                        }
+                                    } else {
+                                        lastTapUpElapsed = now
+                                        singleTapJob?.cancel()
+                                        singleTapJob = scope.launch {
+                                            delay(if (currentLocked) 0L else 255L)
+                                            currentOnSingleTap()
+                                        }
+                                    }
                                 }
-                            } else {
-                                lastTapUpElapsed = now
-                                singleTapJob?.cancel()
-                                singleTapJob = scope.launch {
-                                    delay(if (currentLocked) 0L else 255L)
-                                    currentOnSingleTap()
-                                }
+                                DragAxis.BRIGHTNESS, DragAxis.VOLUME -> Unit
                             }
                         }
+                    } finally {
+                        longPressJob?.cancel()
+                        if (holding2x) currentOn2x(false)
+                        hudScrubVisible = false
+                        hudBrightnessVisible = false
+                        hudVolumeVisible = false
                     }
                 }
             },
     ) {
         if (doubleTapSide == -1 && doubleTapAccumSec > 0) {
-            SeekPulseIndicator(
-                label = "-${doubleTapAccumSec}s",
-                icon = Icons.Rounded.Replay10,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 36.dp),
-            )
+            SeekPulseIndicator("-${doubleTapAccumSec}s", Icons.Rounded.Replay10, Modifier.align(Alignment.CenterStart).padding(start = 36.dp))
         }
         if (doubleTapSide == 1 && doubleTapAccumSec > 0) {
-            SeekPulseIndicator(
-                label = "+${doubleTapAccumSec}s",
-                icon = Icons.Rounded.Forward10,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 36.dp),
-            )
+            SeekPulseIndicator("+${doubleTapAccumSec}s", Icons.Rounded.Forward10, Modifier.align(Alignment.CenterEnd).padding(end = 36.dp))
         }
-        AnimatedVisibility(
-            visible = is2xSpeedActive,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp),
-        ) { HudStatusPill(text = "2.0x >>", emphasized = true) }
-
-        AnimatedVisibility(
-            visible = !is2xSpeedActive && !statusBanner.isNullOrBlank(),
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp),
-        ) { HudStatusPill(text = statusBanner.orEmpty(), emphasized = false) }
-
-        AnimatedVisibility(
-            visible = hudBrightnessVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 28.dp),
-        ) {
-            VerticalMeterHud(
-                icon = Icons.Rounded.Brightness6,
-                fraction = hudBrightnessValue.coerceIn(0f, 1f),
-                label = "${(hudBrightnessValue * 100f).roundToInt()}%",
-            )
+        AnimatedVisibility(is2xSpeedActive, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)) {
+            HudStatusPill(text = "2.0x >>", emphasized = true)
         }
-        AnimatedVisibility(
-            visible = hudVolumeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 28.dp),
-        ) {
-            VerticalMeterHud(
-                icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                fraction = (hudVolumeValue / 1.5f).coerceIn(0f, 1f),
-                label = "${(hudVolumeValue * 100f).roundToInt()}%",
-            )
+        AnimatedVisibility(!is2xSpeedActive && !statusBanner.isNullOrBlank(), enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)) {
+            HudStatusPill(text = statusBanner.orEmpty(), emphasized = false)
         }
-        AnimatedVisibility(
-            visible = hudScrubVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
+        AnimatedVisibility(hudBrightnessVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterStart).padding(start = 28.dp)) {
+            VerticalMeterHud(Icons.Rounded.Brightness6, hudBrightnessValue.coerceIn(0f, 1f), "${(hudBrightnessValue * 100f).roundToInt()}%")
+        }
+        AnimatedVisibility(hudVolumeVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 28.dp)) {
+            VerticalMeterHud(Icons.AutoMirrored.Rounded.VolumeUp, (hudVolumeValue / 1.5f).coerceIn(0f, 1f), "${(hudVolumeValue * 100f).roundToInt()}%")
+        }
+        AnimatedVisibility(hudScrubVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.Center)) {
             ScrubPreviewHud(progressFlow = progressFlow, targetMs = hudScrubTargetMs, deltaMs = hudScrubDeltaMs)
         }
     }

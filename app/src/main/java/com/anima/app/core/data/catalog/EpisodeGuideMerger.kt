@@ -5,9 +5,13 @@ import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.AnimeStatus
 import com.anima.app.core.model.CanonicalIds
 import com.anima.app.core.model.EpisodeGuide
+import com.anima.app.core.model.EpisodeGuideResult
 import com.anima.app.core.model.EpisodeKind
 import com.anima.app.core.model.EpisodeMeta
+import com.anima.app.core.model.EpisodePage
+import com.anima.app.core.model.EpisodeRange
 import com.anima.app.core.model.FillerStatus
+import com.anima.app.core.model.MergedEpisode
 
 /**
  * Pure episode-guide composer for Discovery:

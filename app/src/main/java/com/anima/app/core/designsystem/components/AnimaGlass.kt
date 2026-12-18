@@ -3,16 +3,27 @@ package com.anima.app.core.designsystem.components
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.Shader
 import android.os.Build
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.anima.app.core.designsystem.theme.AnimaColors
 import dev.chrisbanes.haze.HazeEffectDrawScope
 import dev.chrisbanes.haze.HazeEffectFactory
 import dev.chrisbanes.haze.HazeEffectRenderer
@@ -96,3 +107,37 @@ internal fun Modifier.animaGlassSurface(
     )
     .background(frostColor)
     .border(width = borderWidth, color = borderColor, shape = shape)
+
+@Composable
+internal fun AnimaGlassIconButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    active: Boolean = false,
+    size: Dp = 40.dp,
+    iconSize: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                if (active) AnimaColors.PrimaryAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
+            )
+            .border(
+                width = 0.65.dp,
+                color = if (active) AnimaColors.PrimaryAccent.copy(alpha = 0.65f) else AnimaGlassBorderColor,
+                shape = CircleShape,
+            )
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = if (active) AnimaColors.PrimaryAccent else AnimaColors.TextPrimary,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}

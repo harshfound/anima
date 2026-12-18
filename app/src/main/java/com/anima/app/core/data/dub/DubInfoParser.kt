@@ -1,7 +1,10 @@
 package com.anima.app.core.data
 
+import com.anima.app.core.model.AniScheduleParsedIndex
 import com.anima.app.core.model.AnimeStatus
 import com.anima.app.core.model.CanonicalIds
+import com.anima.app.core.model.DubCatalogSnapshot
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -9,6 +12,17 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+
+@Serializable
+internal data class MalDubsCachedPayload(
+    val dubbedIds: List<Int> = emptyList(),
+)
+
+@Serializable
+internal data class AniScheduleCachedPayload(
+    val anilistLatest: Map<Int, Int> = emptyMap(),
+    val malLatest: Map<Int, Int> = emptyMap(),
+)
 
 internal object DubInfoParser {
     private val json = Json {

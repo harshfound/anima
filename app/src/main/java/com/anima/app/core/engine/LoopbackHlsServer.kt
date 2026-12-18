@@ -11,6 +11,7 @@ import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.Locale
 
 /**
  * Ephemeral `127.0.0.1:0` loopback HTTP server serving Anima decrypted `StreamSource.inlinePlaylist`
@@ -117,11 +118,9 @@ class LoopbackHlsServer(
             return if (decoded != null) registerChild(decoded) else line
         }
 
-        // Handle attribute URIs like: #EXT-X-MEDIA:...,URI="data:application/vnd.apple.mpegurl;base64,..."
-        val uriAttrRegex = Regex("""URI="(data:[^"]+)"""", RegexOption.IGNORE_CASE)
-        if (!uriAttrRegex.containsMatchIn(line)) return line
+        if (!URI_DATA_ATTR_REGEX.containsMatchIn(line)) return line
 
-        return uriAttrRegex.replace(line) { match ->
+        return URI_DATA_ATTR_REGEX.replace(line) { match ->
             val dataUri = match.groupValues[1]
             val decoded = decodeMpegUrlDataUri(dataUri)
             if (decoded != null) {
@@ -135,7 +134,7 @@ class LoopbackHlsServer(
     private fun decodeMpegUrlDataUri(uri: String): ByteArray? {
         val commaIdx = uri.indexOf(',')
         if (commaIdx <= 5) return null
-        val header = uri.substring(5, commaIdx).lowercase()
+        val header = uri.substring(5, commaIdx).lowercase(Locale.ROOT)
         val payload = uri.substring(commaIdx + 1)
         return if (header.contains(";base64")) {
             runCatching { EngineCrypto.base64Decode(payload) }.getOrNull()
@@ -161,7 +160,7 @@ class LoopbackHlsServer(
     }
 
     private fun sanitizeStreamId(id: String): String =
-        id.ifBlank { "default" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        id.ifBlank { "default" }.replace(UNSAFE_STREAM_ID_REGEX, "_")
 
     private fun acceptLoop(socket: ServerSocket, pool: ExecutorService) {
         while (running && !socket.isClosed) {
@@ -186,7 +185,7 @@ class LoopbackHlsServer(
 
             val parts = requestLine.split(' ')
             if (parts.size < 2) return
-            val method = parts[0].uppercase()
+            val method = parts[0].uppercase(Locale.ROOT)
             val rawTarget = parts[1].substringBefore('?')
             val normalizedPath = File(rawTarget).invariantSeparatorsPath
 
@@ -235,5 +234,7 @@ class LoopbackHlsServer(
 
     companion object {
         const val DEFAULT_MAX_STREAMS = 32
+        private val URI_DATA_ATTR_REGEX = Regex("""URI="(data:[^"]+)"""", RegexOption.IGNORE_CASE)
+        private val UNSAFE_STREAM_ID_REGEX = Regex("[^a-zA-Z0-9._-]")
     }
 }

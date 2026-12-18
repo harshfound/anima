@@ -27,6 +27,7 @@ import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.AnimeStatus
 import com.anima.app.core.model.AudioCategory
 import com.anima.app.core.model.CanonicalIds
+import com.anima.app.core.model.HomeFeeds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -160,6 +161,81 @@ class CatalogRepositoryAndStorageTest {
         )
     }
 
+    private data class TestCatalogServices(
+        val seedCardCache: SeedCardCache,
+        val homeCatalogService: HomeCatalogService,
+        val animeDetailService: AnimeDetailService,
+        val watchProgressRepository: WatchProgressRepository,
+        val catalogRepository: CatalogRepository,
+    )
+
+    private fun buildServices(
+        addonRepo: AddonRepository,
+        prefsStore: UserPreferencesStore,
+        catalogCacheDao: CatalogCacheDao = FakeCatalogCacheDao(),
+        watchHistoryDao: WatchHistoryDao = FakeWatchHistoryDao(),
+        watchlistDao: WatchlistDao = FakeWatchlistDao(),
+        playbackPrefsDao: AnimePlaybackPrefsDao = FakeAnimePlaybackPrefsDao(),
+        clockMs: () -> Long = System::currentTimeMillis,
+    ): TestCatalogServices {
+        val seedCardCache = SeedCardCache()
+        val detailSupport = AnimeDetailSupport(
+            addonRepository = addonRepo,
+            catalogCacheDao = catalogCacheDao,
+            watchlistDao = watchlistDao,
+            hdArtworkResolver = null,
+            dubInfoRepository = null,
+            json = json,
+            ioDispatcher = Dispatchers.IO,
+            clockMs = clockMs,
+        )
+        val homeCatalogService = HomeCatalogService(
+            addonRepository = addonRepo,
+            catalogCacheDao = catalogCacheDao,
+            userPreferencesStore = prefsStore,
+            seedCardCache = seedCardCache,
+            hdArtworkResolver = null,
+            dubInfoRepository = null,
+            json = json,
+            ioDispatcher = Dispatchers.IO,
+            clockMs = clockMs,
+        )
+        val animeDetailService = AnimeDetailService(
+            addonRepository = addonRepo,
+            watchHistoryDao = watchHistoryDao,
+            catalogCacheDao = catalogCacheDao,
+            episodeGuideMerger = EpisodeGuideMerger(),
+            dubInfoRepository = null,
+            seedCardCache = seedCardCache,
+            support = detailSupport,
+            json = json,
+            ioDispatcher = Dispatchers.IO,
+            clockMs = clockMs,
+        )
+        val watchProgressRepository = WatchProgressRepository(
+            watchHistoryDao = watchHistoryDao,
+            watchlistDao = watchlistDao,
+            playbackPrefsDao = playbackPrefsDao,
+            providerMappingDao = FakeProviderMappingDao(),
+            clockMs = clockMs,
+        )
+        val catalogRepository = CatalogRepository(
+            watchHistoryDao = watchHistoryDao,
+            catalogCacheDao = catalogCacheDao,
+            seedCardCache = seedCardCache,
+            watchProgressRepository = watchProgressRepository,
+            json = json,
+            clockMs = clockMs,
+        )
+        return TestCatalogServices(
+            seedCardCache = seedCardCache,
+            homeCatalogService = homeCatalogService,
+            animeDetailService = animeDetailService,
+            watchProgressRepository = watchProgressRepository,
+            catalogRepository = catalogRepository,
+        )
+    }
+
     @Test
     fun observeHomeFeedsEmitsRoomSwrCacheImmediatelyBeforeRevalidatingViaAniListBatch() = runTest {
         val prefsStore = createUserPreferencesStore("prefs_swr")
@@ -229,18 +305,13 @@ class CatalogRepositoryAndStorageTest {
 
         val addonRepo = buildAddonRepository(prefsStore)
         addonRepo.ensureReady()
-        val catalogRepo = CatalogRepository(
-            addonRepository = addonRepo,
-            watchHistoryDao = FakeWatchHistoryDao(),
-            watchlistDao = FakeWatchlistDao(),
-            playbackPrefsDao = FakeAnimePlaybackPrefsDao(),
+        val services = buildServices(
+            addonRepo = addonRepo,
+            prefsStore = prefsStore,
             catalogCacheDao = catalogCacheDao,
-            providerMappingDao = FakeProviderMappingDao(),
-            userPreferencesStore = prefsStore,
-            json = json,
         )
 
-        val emissions = catalogRepo.observeHomeFeeds(forceRefresh = true).toList()
+        val emissions = services.homeCatalogService.observeHomeFeeds(forceRefresh = true).toList()
 
         assertTrue("Expected SWR cache + fresh emissions, got $emissions", emissions.size >= 2)
         val first = emissions.first()
@@ -335,18 +406,9 @@ class CatalogRepositoryAndStorageTest {
 
         val addonRepo = buildAddonRepository(prefsStore)
         addonRepo.ensureReady()
-        val catalogRepo = CatalogRepository(
-            addonRepository = addonRepo,
-            watchHistoryDao = FakeWatchHistoryDao(),
-            watchlistDao = FakeWatchlistDao(),
-            playbackPrefsDao = FakeAnimePlaybackPrefsDao(),
-            catalogCacheDao = FakeCatalogCacheDao(),
-            providerMappingDao = FakeProviderMappingDao(),
-            userPreferencesStore = prefsStore,
-            json = json,
-        )
+        val services = buildServices(addonRepo = addonRepo, prefsStore = prefsStore)
 
-        val detail = catalogRepo.composeAnimeDetail("anilist:154587")
+        val detail = services.animeDetailService.composeAnimeDetail("anilist:154587")
         assertNotNull(detail)
         detail!!
 
@@ -436,20 +498,15 @@ class CatalogRepositoryAndStorageTest {
         // Per-anime playback prefs persistence keyed by CanonicalIds
         val playbackPrefsDao = FakeAnimePlaybackPrefsDao()
         val addonRepo = buildAddonRepository(prefsStore)
-        val catalogRepo = CatalogRepository(
-            addonRepository = addonRepo,
-            watchHistoryDao = FakeWatchHistoryDao(),
-            watchlistDao = FakeWatchlistDao(),
+        val services = buildServices(
+            addonRepo = addonRepo,
+            prefsStore = prefsStore,
             playbackPrefsDao = playbackPrefsDao,
-            catalogCacheDao = FakeCatalogCacheDao(),
-            providerMappingDao = FakeProviderMappingDao(),
-            userPreferencesStore = prefsStore,
-            json = json,
             clockMs = { 42_000L },
         )
 
         val frierenIds = CanonicalIds(primary = "anilist:154587", anilist = 154587, mal = 52991, kitsu = 46474)
-        catalogRepo.saveAnimePlaybackPrefs(
+        services.watchProgressRepository.saveAnimePlaybackPrefs(
             ids = frierenIds,
             addonId = "test.provider",
             server = "edge-1",
@@ -457,7 +514,7 @@ class CatalogRepositoryAndStorageTest {
             audioLang = "jpn",
             subtitleLang = "en",
         )
-        val lookedUpByMal = catalogRepo.getAnimePlaybackPrefs(
+        val lookedUpByMal = services.watchProgressRepository.getAnimePlaybackPrefs(
             CanonicalIds(primary = "mal:52991", mal = 52991),
         )
         assertNotNull(lookedUpByMal)
@@ -465,7 +522,7 @@ class CatalogRepositoryAndStorageTest {
         assertEquals("edge-1", lookedUpByMal?.server)
         assertEquals("softsub", lookedUpByMal?.presentation)
         assertEquals("en", lookedUpByMal?.subtitleLang)
-        assertEquals("anilist:154587", catalogRepo.observeAnimePlaybackPrefs(frierenIds).first()?.primaryId)
+        assertEquals("anilist:154587", services.watchProgressRepository.observeAnimePlaybackPrefs(frierenIds).first()?.primaryId)
 
         // Room SWR cache adapter test
         val engineCacheStorage = EngineCacheRoomStorage(FakeEngineCacheDao())
@@ -524,19 +581,15 @@ class CatalogRepositoryAndStorageTest {
 
         val addonRepo = buildAddonRepository(prefsStore)
         addonRepo.ensureReady()
-        val catalogRepo = CatalogRepository(
-            addonRepository = addonRepo,
-            watchHistoryDao = watchHistoryDao,
-            watchlistDao = FakeWatchlistDao(),
-            playbackPrefsDao = FakeAnimePlaybackPrefsDao(),
+        val services = buildServices(
+            addonRepo = addonRepo,
+            prefsStore = prefsStore,
             catalogCacheDao = catalogCacheDao,
-            providerMappingDao = FakeProviderMappingDao(),
-            userPreferencesStore = prefsStore,
-            json = json,
+            watchHistoryDao = watchHistoryDao,
             clockMs = { nowMs },
         )
 
-        val day1 = catalogRepo.observeHomeFeeds(forceRefresh = false).toList().last().data!!
+        val day1 = services.homeCatalogService.observeHomeFeeds(forceRefresh = false).toList().last().data!!
         assertEquals(20_500L, day1.heroSpotlightEpochDay)
         val spotlightIds = day1.heroSpotlight.map { it.id }
         assertTrue("anilist:101" in spotlightIds)
@@ -545,19 +598,19 @@ class CatalogRepositoryAndStorageTest {
         assertFalse("anilist:103" in spotlightIds)
 
         // Synchronous SeedCardCache hit eliminates Detail frame-1 spinner flash
-        val seedMeta = catalogRepo.findSeedMeta("anilist:101")
+        val seedMeta = services.catalogRepository.findSeedMeta("anilist:101")
         assertNotNull(seedMeta)
         assertEquals("Masterpiece Show", seedMeta?.title)
 
         // Same day refresh preserves heroSpotlightEpochDay and same-day spotlight
         nowMs += 60 * 60 * 1000L
-        val sameDay = catalogRepo.observeHomeFeeds(forceRefresh = true).toList().last().data!!
+        val sameDay = services.homeCatalogService.observeHomeFeeds(forceRefresh = true).toList().last().data!!
         assertEquals(20_500L, sameDay.heroSpotlightEpochDay)
         assertEquals(day1.heroSpotlight.map { it.id }, sameDay.heroSpotlight.map { it.id })
 
         // Next day updates heroSpotlightEpochDay
         nowMs += dayMs
-        val nextDay = catalogRepo.observeHomeFeeds(forceRefresh = false).toList().last().data!!
+        val nextDay = services.homeCatalogService.observeHomeFeeds(forceRefresh = false).toList().last().data!!
         assertEquals(20_501L, nextDay.heroSpotlightEpochDay)
 
         // Continue watching items promote completed episode of multi-ep show to Up Next and omit finished movie
@@ -599,7 +652,7 @@ class CatalogRepositoryAndStorageTest {
                 updatedAtEpochMs = nowMs - 100L,
             ),
         )
-        val cwItems = catalogRepo.observeContinueWatchingItems().first()
+        val cwItems = services.catalogRepository.observeContinueWatchingItems().first()
         assertEquals(1, cwItems.size)
         assertEquals("anilist:101", cwItems.first().primaryId)
         assertTrue(cwItems.first().isUpNext)

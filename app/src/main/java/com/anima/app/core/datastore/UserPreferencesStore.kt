@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.IOException
+import java.util.Locale
 
 private val Context.animaUserPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "anima_preferences",
@@ -72,7 +73,7 @@ class UserPreferencesStore(
     }
 
     suspend fun setPreferredSubtitleLang(lang: String) {
-        dataStore.edit { it[Keys.PREFERRED_SUBTITLE_LANG] = lang.trim().lowercase().ifBlank { "en" } }
+        dataStore.edit { it[Keys.PREFERRED_SUBTITLE_LANG] = lang.trim().lowercase(Locale.ROOT).ifBlank { "en" } }
     }
 
     suspend fun setSubtitleFontSizeSp(sizeSp: Float) {

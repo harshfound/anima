@@ -1,12 +1,21 @@
 package com.anima.app.feature.extensions
 
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.data.DubInfoRepository
 import com.anima.app.core.datastore.UserPreferences
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.engine.AddonRuntimeHealth
+import com.anima.app.core.engine.AddonUpdateStatus
+import com.anima.app.core.engine.OtaSyncReport
 import com.anima.app.core.engine.OtaUpdateManager
+import com.anima.app.core.model.DubCatalogSnapshot
 import com.anima.app.core.model.ManifestAddon
+import com.anima.app.core.model.SettingField
+import com.anima.app.core.model.UninstallAddonResult
+import java.util.Locale
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -136,6 +145,21 @@ internal object ExtensionsStateAssembler {
         return BuiltLists(core = core, installedExternal = installedExternal, repos = repos)
     }
 
+    fun resolveSettingsValues(
+        fields: List<SettingField>,
+        savedJson: String,
+        json: Json,
+    ): Map<String, String> {
+        val savedObj = runCatching {
+            json.decodeFromString(JsonObject.serializer(), savedJson)
+        }.getOrNull() ?: JsonObject(emptyMap())
+        return fields.associate { field ->
+            val savedVal = savedObj[field.key]?.let(::primitiveToString)
+            val defaultVal = field.default?.let(::primitiveToString) ?: ""
+            field.key to (savedVal ?: defaultVal)
+        }
+    }
+
     fun primitiveToString(element: JsonElement): String? {
         val prim = element as? JsonPrimitive ?: return element.toString()
         return prim.booleanOrNull?.toString() ?: prim.content
@@ -145,7 +169,7 @@ internal object ExtensionsStateAssembler {
         buildJsonObject {
             sheet.fields.forEach { field ->
                 val rawVal = sheet.values[field.key].orEmpty()
-                when (field.type.lowercase()) {
+                when (field.type.lowercase(Locale.US)) {
                     "toggle" -> put(field.key, JsonPrimitive(rawVal.equals("true", ignoreCase = true)))
                     "number" -> {
                         val parsed = rawVal.toDoubleOrNull()
@@ -166,4 +190,50 @@ internal object ExtensionsStateAssembler {
                 }
             }
         }.toString()
+
+    fun findLatestAddonUpdate(repos: List<ExternalRepoUi>, addonId: String): Pair<String, ManifestAddon>? =
+        repos
+            .flatMap { repo -> repo.addons.filter { it.addon.id == addonId }.map { repo.url to it.addon } }
+            .maxWithOrNull { a, b -> OtaUpdateManager.compareSemVer(a.second.version, b.second.version) }
+
+    fun installOutcomeMessage(entry: ManifestAddon, status: AddonUpdateStatus): String = when (status) {
+        is AddonUpdateStatus.Updated -> "Installed ${entry.name} v${status.version}"
+        AddonUpdateStatus.UpToDate -> "${entry.name} is already up to date"
+        is AddonUpdateStatus.QuarantinedSkipped -> "${entry.name} v${status.version} is quarantined"
+        is AddonUpdateStatus.Failed -> "${entry.name}: ${status.reason}"
+    }
+
+    fun uninstallOutcomeMessage(target: InstalledExtensionUi, result: UninstallAddonResult): String? = when (result) {
+        UninstallAddonResult.Uninstalled -> "Uninstalled ${target.name}"
+        UninstallAddonResult.RejectedCoreAddon -> "${target.name} is a built-in core add-on"
+        UninstallAddonResult.NotInstalled -> null
+    }
+
+    fun syncSummaryMessage(report: OtaSyncReport?): String {
+        val updatedCount = report?.addonStatuses?.values?.count { it is AddonUpdateStatus.Updated } ?: 0
+        return when {
+            updatedCount == 1 -> "Updated 1 add-on"
+            updatedCount > 1 -> "Updated $updatedCount add-ons"
+            else -> "Repositories synced"
+        }
+    }
+
+    suspend fun loadSettingsSheet(
+        addonRepository: AddonRepository,
+        addonId: String,
+        addonName: String,
+        savedJson: String,
+        json: Json,
+    ): ActiveExtensionSettingsSheet? {
+        val fields = suspendRunCatching { addonRepository.getSettingsSchema(addonId) }.getOrNull() ?: return null
+        val resolved = resolveSettingsValues(fields, savedJson, json)
+        return ActiveExtensionSettingsSheet(addonId, addonName, fields, resolved)
+    }
+
+    fun dubRefreshMessage(snap: DubCatalogSnapshot?): String =
+        if (snap != null && (snap.dubbedMalIds.isNotEmpty() || snap.scheduleLatestDubByAnilistId.isNotEmpty())) {
+            "DubInfo refreshed (${snap.dubbedMalIds.size} dubbed · ${snap.scheduleLatestDubByAnilistId.size} airing)"
+        } else {
+            "DubInfo cache refresh failed; using fallback metadata"
+        }
 }

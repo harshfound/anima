@@ -2,6 +2,7 @@ package com.anima.app.core.network
 
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
+import java.util.Locale
 
 /**
  * Thread-safe registry associating stream/subtitle URLs and CDN origins with exact declared
@@ -48,6 +49,6 @@ class StreamHeaderRegistry {
     }
 
     private fun extractHost(url: String): String? = runCatching {
-        URI(url).host?.lowercase()
+        URI(url).host?.lowercase(Locale.ROOT)
     }.getOrNull()
 }

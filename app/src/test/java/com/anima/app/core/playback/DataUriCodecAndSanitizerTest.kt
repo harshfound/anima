@@ -33,8 +33,8 @@ class DataUriCodecAndSanitizerTest {
             serverGroup = "Group A",
             displayName = "Edge-1",
         )
-        assertEquals("Edge-1", StreamLabelSanitizer.formatServerName(groupedStream))
-        assertEquals("Group A · Edge-1", StreamLabelSanitizer.formatStreamTitle(groupedStream))
+        assertEquals("Edge-1", StreamFormatting.formatServerName(groupedStream))
+        assertEquals("Group A · Edge-1", StreamFormatting.formatStreamTitle(groupedStream))
 
         val parenStream = StreamSource(
             url = "https://cdn.example/node.m3u8",
@@ -42,16 +42,16 @@ class DataUriCodecAndSanitizerTest {
             server = "node_beta",
             displayName = "Primary Server (cdn.example)",
         )
-        assertEquals("Primary Server (cdn.example)", StreamLabelSanitizer.formatStreamTitle(parenStream))
+        assertEquals("Primary Server (cdn.example)", StreamFormatting.formatStreamTitle(parenStream))
 
         // Only falls back to cleaning raw server string when add-on displayName is absent
         assertEquals(
             "cdn.example",
-            StreamLabelSanitizer.sanitizeFallbackServer("https://cdn.example/master"),
+            StreamFormatting.sanitizeFallbackServer("https://cdn.example/master"),
         )
         assertEquals(
             "Provider A",
-            StreamLabelSanitizer.addonDisplayName("Provider A", "provider_a"),
+            StreamFormatting.addonDisplayName("Provider A", "provider_a"),
         )
     }
 }

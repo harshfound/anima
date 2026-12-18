@@ -2,20 +2,20 @@ package com.anima.app.feature.extensions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.data.DubInfoRepository
 import com.anima.app.core.datastore.UserPreferences
 import com.anima.app.core.datastore.UserPreferencesStore
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.engine.AddonUpdateStatus
-import com.anima.app.core.engine.OtaUpdateManager
 import com.anima.app.core.engine.RepoFetchOutcome
 import com.anima.app.core.model.ManifestAddon
 import com.anima.app.core.model.UninstallAddonResult
-import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.network.RepoDeepLinkValidator
 import com.anima.app.core.network.RepoUrlValidationResult
 import com.anima.app.feature.extensions.ExtensionsStateAssembler.SnapshotInputs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 
 class ExtensionsViewModel(
     private val preferencesStore: UserPreferencesStore,
@@ -45,6 +44,11 @@ class ExtensionsViewModel(
     private val refreshingRepoUrls = MutableStateFlow<Set<String>>(emptySet())
     private val repoErrorsByUrl = MutableStateFlow<Map<String, String?>>(emptyMap())
 
+    private val repoRefreshJobs = mutableMapOf<String, Job>()
+    private val removingRepoUrls = mutableSetOf<String>()
+    private val pendingToggleIds = mutableSetOf<String>()
+    private val uninstallingIds = mutableSetOf<String>()
+    private var settingsLoadJob: Job? = null
     private var latestPrefs = UserPreferences()
     private var lastAutoAddedUrl: String? = null
 
@@ -72,54 +76,41 @@ class ExtensionsViewModel(
         addAndFetchRepository(cleaned)
     }
 
-    fun openAddRepoSheet(initialUrl: String = "") {
-        _state.update { it.copy(isAddRepoSheetOpen = true, addRepoUrlInput = initialUrl, addRepoError = null) }
+    fun openAddRepoSheet(initialUrl: String = "") = _state.update { it.copy(isAddRepoSheetOpen = true, addRepoUrlInput = initialUrl, addRepoError = null) }
+    fun dismissAddRepoSheet() { if (!_state.value.isAddingRepo) _state.update { it.copy(isAddRepoSheetOpen = false, addRepoError = null) } }
+
+    fun updateRepoUrlInput(value: String) = _state.update { it.copy(addRepoUrlInput = value, addRepoError = null) }
+
+    fun submitAddRepository() = launchAddRepository {
+        when (val validation = withContext(Dispatchers.IO) { RepoDeepLinkValidator.validateRepoUrl(_state.value.addRepoUrlInput) }) {
+            is RepoUrlValidationResult.Invalid -> _state.update { it.copy(isAddingRepo = false, addRepoError = validation.reason) }
+            is RepoUrlValidationResult.Valid -> fetchAndPersistRepo(validation.normalizedUrl)
+        }
     }
 
-    fun dismissAddRepoSheet() {
+    fun addAndFetchRepository(repoUrl: String) = launchAddRepository { fetchAndPersistRepo(repoUrl) }
+
+    private fun launchAddRepository(block: suspend () -> Unit) {
         if (_state.value.isAddingRepo) return
-        _state.update { it.copy(isAddRepoSheetOpen = false, addRepoError = null) }
-    }
-
-    fun updateRepoUrlInput(value: String) {
-        _state.update { it.copy(addRepoUrlInput = value, addRepoError = null) }
-    }
-
-    fun submitAddRepository() {
-        if (_state.value.isAddingRepo) return
-        val raw = _state.value.addRepoUrlInput
         viewModelScope.launch {
             _state.update { it.copy(isAddingRepo = true, addRepoError = null) }
-            val validation = withContext(Dispatchers.IO) { RepoDeepLinkValidator.validateRepoUrl(raw) }
-            when (validation) {
-                is RepoUrlValidationResult.Invalid ->
-                    _state.update { it.copy(isAddingRepo = false, addRepoError = validation.reason) }
-                is RepoUrlValidationResult.Valid ->
-                    addAndFetchRepositoryInternal(validation.normalizedUrl)
+            try {
+                block()
+            } finally {
+                if (_state.value.isAddingRepo) _state.update { it.copy(isAddingRepo = false) }
             }
         }
     }
 
-    fun addAndFetchRepository(repoUrl: String) {
-        if (_state.value.isAddingRepo) return
-        viewModelScope.launch {
-            _state.update { it.copy(isAddingRepo = true, addRepoError = null) }
-            addAndFetchRepositoryInternal(repoUrl)
-        }
-    }
-
-    private suspend fun addAndFetchRepositoryInternal(repoUrl: String) {
+    private suspend fun fetchAndPersistRepo(repoUrl: String) {
         val outcome = suspendRunCatching { addonRepository.fetchRepository(repoUrl) }
             .getOrElse { RepoFetchOutcome.Error(it.message ?: "Failed to fetch repository") }
-
         when (outcome) {
             is RepoFetchOutcome.Success -> {
-                preferencesStore.addCustomRepoUrl(repoUrl)
+                suspendRunCatching { preferencesStore.addCustomRepoUrl(repoUrl) }
                 repoErrorsByUrl.update { it - repoUrl }
-                _state.update {
-                    it.copy(isAddingRepo = false, isAddRepoSheetOpen = false, addRepoUrlInput = "", addRepoError = null)
-                }
-                refreshSnapshotNow()
+                _state.update { it.copy(isAddingRepo = false, isAddRepoSheetOpen = false, addRepoUrlInput = "", addRepoError = null) }
+                rebuildUiState()
                 _effects.trySend(ExtensionsEffect.ShowMessage("Added repository (${outcome.manifest.addons.size} add-ons)"))
             }
             is RepoFetchOutcome.Error -> {
@@ -130,22 +121,28 @@ class ExtensionsViewModel(
     }
 
     fun refreshRepository(repoUrl: String) {
-        if (repoUrl in refreshingRepoUrls.value) return
-        viewModelScope.launch {
+        if (repoUrl in refreshingRepoUrls.value || repoUrl in removingRepoUrls) return
+        repoRefreshJobs[repoUrl]?.cancel()
+        repoRefreshJobs[repoUrl] = viewModelScope.launch {
             refreshingRepoUrls.update { it + repoUrl }
-            val outcome = suspendRunCatching { addonRepository.fetchRepository(repoUrl) }
-                .getOrElse { RepoFetchOutcome.Error(it.message ?: "Refresh failed") }
-            refreshingRepoUrls.update { it - repoUrl }
-            when (outcome) {
-                is RepoFetchOutcome.Success -> {
-                    repoErrorsByUrl.update { it - repoUrl }
-                    refreshSnapshotNow()
-                    _effects.trySend(ExtensionsEffect.ShowMessage("Repository refreshed"))
+            try {
+                val outcome = suspendRunCatching { addonRepository.fetchRepository(repoUrl) }
+                    .getOrElse { RepoFetchOutcome.Error(it.message ?: "Refresh failed") }
+                if (repoUrl !in latestPrefs.customRepoUrls) return@launch
+                when (outcome) {
+                    is RepoFetchOutcome.Success -> {
+                        repoErrorsByUrl.update { it - repoUrl }
+                        rebuildUiState()
+                        _effects.trySend(ExtensionsEffect.ShowMessage("Repository refreshed"))
+                    }
+                    is RepoFetchOutcome.Error -> {
+                        repoErrorsByUrl.update { it + (repoUrl to outcome.reason) }
+                        _effects.trySend(ExtensionsEffect.ShowMessage(outcome.reason))
+                    }
                 }
-                is RepoFetchOutcome.Error -> {
-                    repoErrorsByUrl.update { it + (repoUrl to outcome.reason) }
-                    _effects.trySend(ExtensionsEffect.ShowMessage(outcome.reason))
-                }
+            } finally {
+                refreshingRepoUrls.update { it - repoUrl }
+                repoRefreshJobs.remove(repoUrl)
             }
         }
     }
@@ -154,25 +151,32 @@ class ExtensionsViewModel(
         if (_state.value.isRefreshingAll) return
         viewModelScope.launch {
             _state.update { it.copy(isRefreshingAll = true) }
-            val report = suspendRunCatching { addonRepository.syncAddons() }.getOrNull()
-            refreshSnapshotNow()
-            _state.update { it.copy(isRefreshingAll = false) }
-            val updatedCount = report?.addonStatuses?.values?.count { it is AddonUpdateStatus.Updated } ?: 0
-            val msg = when {
-                updatedCount == 1 -> "Updated 1 add-on"
-                updatedCount > 1 -> "Updated $updatedCount add-ons"
-                else -> "Repositories synced"
+            try {
+                val report = suspendRunCatching { addonRepository.syncAddons() }.getOrNull()
+                rebuildUiState()
+                _effects.trySend(ExtensionsEffect.ShowMessage(ExtensionsStateAssembler.syncSummaryMessage(report)))
+            } finally {
+                _state.update { it.copy(isRefreshingAll = false) }
             }
-            _effects.trySend(ExtensionsEffect.ShowMessage(msg))
         }
     }
 
     fun removeRepository(repoUrl: String) {
+        if (!removingRepoUrls.add(repoUrl)) return
+        repoRefreshJobs.remove(repoUrl)?.cancel()
+        refreshingRepoUrls.update { it - repoUrl }
         viewModelScope.launch {
-            preferencesStore.removeCustomRepoUrl(repoUrl)
-            addonRepository.removeRepositoryCache(repoUrl)
-            repoErrorsByUrl.update { it - repoUrl }
-            _effects.trySend(ExtensionsEffect.ShowMessage("Repository removed"))
+            try {
+                suspendRunCatching {
+                    preferencesStore.removeCustomRepoUrl(repoUrl)
+                    addonRepository.removeRepositoryCache(repoUrl)
+                }.onSuccess {
+                    repoErrorsByUrl.update { it - repoUrl }
+                    _effects.trySend(ExtensionsEffect.ShowMessage("Repository removed"))
+                }.onFailure { _effects.trySend(ExtensionsEffect.ShowMessage(it.message ?: "Failed to remove repository")) }
+            } finally {
+                removingRepoUrls.remove(repoUrl)
+            }
         }
     }
 
@@ -180,112 +184,81 @@ class ExtensionsViewModel(
         if (entry.id in installingAddonIds.value) return
         viewModelScope.launch {
             installingAddonIds.update { it + entry.id }
-            val status = suspendRunCatching {
-                addonRepository.installExternalAddon(repoUrl, entry)
-            }.getOrElse { AddonUpdateStatus.Failed(it.message ?: "Install failed") }
-            installingAddonIds.update { it - entry.id }
-
-            when (status) {
-                is AddonUpdateStatus.Updated -> {
-                    preferencesStore.setAddonEnabled(entry.id, true)
-                    refreshSnapshotNow()
-                    _effects.trySend(ExtensionsEffect.ShowMessage("Installed ${entry.name} v${status.version}"))
+            try {
+                val status = suspendRunCatching { addonRepository.installExternalAddon(repoUrl, entry) }
+                    .getOrElse { AddonUpdateStatus.Failed(it.message ?: "Install failed") }
+                if (status is AddonUpdateStatus.Updated || status is AddonUpdateStatus.UpToDate) {
+                    suspendRunCatching { preferencesStore.setAddonEnabled(entry.id, true) }
+                    rebuildUiState()
                 }
-                AddonUpdateStatus.UpToDate -> {
-                    preferencesStore.setAddonEnabled(entry.id, true)
-                    refreshSnapshotNow()
-                    _effects.trySend(ExtensionsEffect.ShowMessage("${entry.name} is already up to date"))
-                }
-                is AddonUpdateStatus.QuarantinedSkipped ->
-                    _effects.trySend(ExtensionsEffect.ShowMessage("${entry.name} v${status.version} is quarantined"))
-                is AddonUpdateStatus.Failed ->
-                    _effects.trySend(ExtensionsEffect.ShowMessage("${entry.name}: ${status.reason}"))
+                _effects.trySend(ExtensionsEffect.ShowMessage(ExtensionsStateAssembler.installOutcomeMessage(entry, status)))
+            } finally {
+                installingAddonIds.update { it - entry.id }
             }
         }
     }
 
     fun updateAddon(item: InstalledExtensionUi) {
-        val candidates = _state.value.repositories.flatMap { repo ->
-            repo.addons.filter { it.addon.id == item.id }.map { repo.url to it.addon }
-        }
-        val latest = candidates.maxWithOrNull { a, b ->
-            OtaUpdateManager.compareSemVer(a.second.version, b.second.version)
-        } ?: return
+        val latest = ExtensionsStateAssembler.findLatestAddonUpdate(_state.value.repositories, item.id) ?: return
         installAddon(latest.first, latest.second)
     }
 
-    fun requestUninstall(item: InstalledExtensionUi) {
-        _state.update { it.copy(pendingUninstallAddon = item) }
-    }
-
-    fun dismissUninstall() {
-        _state.update { it.copy(pendingUninstallAddon = null) }
-    }
+    fun requestUninstall(item: InstalledExtensionUi) = _state.update { it.copy(pendingUninstallAddon = item) }
+    fun dismissUninstall() = _state.update { it.copy(pendingUninstallAddon = null) }
 
     fun confirmUninstall() {
         val target = _state.value.pendingUninstallAddon ?: return
+        if (!uninstallingIds.add(target.id)) return
         _state.update { it.copy(pendingUninstallAddon = null) }
         viewModelScope.launch {
-            when (addonRepository.uninstallAddon(target.id)) {
-                UninstallAddonResult.Uninstalled -> {
-                    preferencesStore.setAddonEnabled(target.id, true)
-                    refreshSnapshotNow()
-                    _effects.trySend(ExtensionsEffect.ShowMessage("Uninstalled ${target.name}"))
-                }
-                UninstallAddonResult.RejectedCoreAddon ->
-                    _effects.trySend(ExtensionsEffect.ShowMessage("${target.name} is a built-in core add-on"))
-                UninstallAddonResult.NotInstalled -> refreshSnapshotNow()
+            try {
+                suspendRunCatching { addonRepository.uninstallAddon(target.id) }.onSuccess { res ->
+                    if (res == UninstallAddonResult.Uninstalled) {
+                        suspendRunCatching { preferencesStore.setAddonEnabled(target.id, true) }
+                    }
+                    if (res != UninstallAddonResult.RejectedCoreAddon) rebuildUiState()
+                    ExtensionsStateAssembler.uninstallOutcomeMessage(target, res)
+                        ?.let { _effects.trySend(ExtensionsEffect.ShowMessage(it)) }
+                }.onFailure { _effects.trySend(ExtensionsEffect.ShowMessage(it.message ?: "Failed to uninstall ${target.name}")) }
+            } finally {
+                uninstallingIds.remove(target.id)
             }
         }
     }
 
     fun toggleAddonEnabled(addonId: String, enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setAddonEnabled(addonId, enabled) }
+        if (!pendingToggleIds.add(addonId)) return
+        viewModelScope.launch {
+            try {
+                suspendRunCatching { preferencesStore.setAddonEnabled(addonId, enabled) }
+                    .onFailure { _effects.trySend(ExtensionsEffect.ShowMessage("Failed to update add-on state")) }
+            } finally {
+                pendingToggleIds.remove(addonId)
+            }
+        }
     }
 
     fun openAddonSettings(addonId: String, addonName: String) {
-        if (addonId == DubInfoRepository.DUB_INFO_ADDON_ID) {
-            refreshDubInfoForSettings()
-            return
-        }
-        viewModelScope.launch {
+        settingsLoadJob?.cancel()
+        settingsLoadJob = viewModelScope.launch {
             _state.update { it.copy(isLoadingAddonSettings = true) }
-            val fields = suspendRunCatching { addonRepository.getSettingsSchema(addonId) }.getOrNull()
-            if (fields == null) {
-                _state.update { it.copy(isLoadingAddonSettings = false) }
-                _effects.trySend(ExtensionsEffect.ShowMessage("Options unavailable for $addonName"))
-                return@launch
-            }
-            val savedJson = latestPrefs.addonSettingsJson[addonId] ?: "{}"
-            val savedObj = runCatching {
-                json.decodeFromString(JsonObject.serializer(), savedJson)
-            }.getOrNull() ?: JsonObject(emptyMap())
-            val resolvedValues = fields.associate { field ->
-                val savedVal = savedObj[field.key]?.let(ExtensionsStateAssembler::primitiveToString)
-                val defaultVal = field.default?.let(ExtensionsStateAssembler::primitiveToString) ?: ""
-                field.key to (savedVal ?: defaultVal)
-            }
-            _state.update {
-                it.copy(
-                    isLoadingAddonSettings = false,
-                    activeSettingsSheet = ActiveExtensionSettingsSheet(addonId, addonName, fields, resolvedValues),
+            try {
+                if (addonId == DubInfoRepository.DUB_INFO_ADDON_ID) {
+                    val snap = dubInfoRepository?.let { repo -> suspendRunCatching { repo.refreshAll(force = true) }.getOrNull() }
+                    _effects.trySend(ExtensionsEffect.ShowMessage(ExtensionsStateAssembler.dubRefreshMessage(snap)))
+                    return@launch
+                }
+                val sheet = ExtensionsStateAssembler.loadSettingsSheet(
+                    addonRepository, addonId, addonName, latestPrefs.addonSettingsJson[addonId] ?: "{}", json,
                 )
+                if (sheet == null) {
+                    _effects.trySend(ExtensionsEffect.ShowMessage("Options unavailable for $addonName"))
+                } else {
+                    _state.update { it.copy(activeSettingsSheet = sheet) }
+                }
+            } finally {
+                _state.update { it.copy(isLoadingAddonSettings = false) }
             }
-        }
-    }
-
-    private fun refreshDubInfoForSettings() {
-        viewModelScope.launch {
-            val repo = dubInfoRepository ?: return@launch
-            _state.update { it.copy(isLoadingAddonSettings = true) }
-            val snap = suspendRunCatching { repo.refreshAll(force = true) }.getOrNull()
-            _state.update { it.copy(isLoadingAddonSettings = false) }
-            val msg = if (snap != null && (snap.dubbedMalIds.isNotEmpty() || snap.scheduleLatestDubByAnilistId.isNotEmpty())) {
-                "DubInfo refreshed (${snap.dubbedMalIds.size} dubbed · ${snap.scheduleLatestDubByAnilistId.size} airing)"
-            } else {
-                "DubInfo cache refresh failed; using fallback metadata"
-            }
-            _effects.trySend(ExtensionsEffect.ShowMessage(msg))
         }
     }
 
@@ -298,40 +271,27 @@ class ExtensionsViewModel(
 
     fun saveAddonSettings() {
         val sheet = _state.value.activeSettingsSheet ?: return
-        viewModelScope.launch {
-            val encoded = ExtensionsStateAssembler.encodeAddonSettingsJson(sheet)
-            preferencesStore.setAddonSettingsJson(sheet.addonId, encoded)
-            _state.update { it.copy(activeSettingsSheet = null) }
-            _effects.trySend(ExtensionsEffect.ShowMessage("Saved ${sheet.addonName} preferences"))
-        }
-    }
-
-    fun dismissAddonSettings() {
         _state.update { it.copy(activeSettingsSheet = null) }
-    }
-
-    private suspend fun refreshSnapshotNow() {
-        rebuildUiState(
-            SnapshotInputs(
-                prefs = latestPrefs,
-                healthMap = addonRepository.healthFlow.value,
-                installing = installingAddonIds.value,
-                refreshingRepos = refreshingRepoUrls.value,
-                repoErrors = repoErrorsByUrl.value,
-            ),
-        )
-    }
-
-    private suspend fun rebuildUiState(inputs: SnapshotInputs) {
-        val snapshot = withContext(Dispatchers.IO) {
-            ExtensionsStateAssembler.assembleLists(addonRepository, inputs)
+        viewModelScope.launch {
+            suspendRunCatching {
+                preferencesStore.setAddonSettingsJson(sheet.addonId, ExtensionsStateAssembler.encodeAddonSettingsJson(sheet))
+            }.onSuccess {
+                _effects.trySend(ExtensionsEffect.ShowMessage("Saved ${sheet.addonName} preferences"))
+            }.onFailure { _effects.trySend(ExtensionsEffect.ShowMessage(it.message ?: "Failed to save preferences")) }
         }
+    }
+
+    fun dismissAddonSettings() = _state.update { it.copy(activeSettingsSheet = null) }
+
+    private suspend fun rebuildUiState(
+        inputs: SnapshotInputs = SnapshotInputs(
+            latestPrefs, addonRepository.healthFlow.value, installingAddonIds.value,
+            refreshingRepoUrls.value, repoErrorsByUrl.value,
+        ),
+    ) {
+        val snapshot = withContext(Dispatchers.IO) { ExtensionsStateAssembler.assembleLists(addonRepository, inputs) }
         _state.update {
-            it.copy(
-                coreAddons = snapshot.core,
-                installedExternal = snapshot.installedExternal,
-                repositories = snapshot.repos,
-            )
+            it.copy(coreAddons = snapshot.core, installedExternal = snapshot.installedExternal, repositories = snapshot.repos)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.anima.app.core.subtitle
 
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.text.Cue
+import androidx.media3.common.util.UnstableApi
 import com.anima.app.core.model.SubtitleStyleConfig
 
 /**
@@ -28,6 +30,7 @@ import com.anima.app.core.model.SubtitleStyleConfig
  * Applies curated font, anime color preset, stroke outline, optional shadow, optional box
  * opacity (`0%` default), scale, and bottom margin + dynamic controls clearance.
  */
+@OptIn(UnstableApi::class)
 @Composable
 fun SubtitleOverlay(
     cues: List<Cue>,

@@ -15,18 +15,18 @@
 
 ## Package Boundaries (`com.anima.app`)
 - `di/` — Koin module definitions (`coreModule`, `engineModule`, `dataModule`, `playerModule`, `uiModule`).
-- `navigation/` — `AnimaRoute`, `AnimaNavHost`, `AnimaShellViewModel`, `AnimaBottomBar`, `AnimaRepoDialogs`.
-- `core/common/` — `AppDispatchers`, `DateFormatters`, `CoroutineExt` (`suspendRunCatching`).
+- `navigation/` — `AnimaRoute`, `AnimaNavHost`, `AnimaNavDisplay`, `AnimaShellViewModel`, `AnimaRepoDialogs`, `bar/` (`AnimaBottomBar`, `AnimaNavBarScrollState`, `DockedJellyBottomBar`, `FloatingJellyBottomBar`).
+- `core/common/` — `AppDispatchers`, `DateFormatters`, `Formatters`, `CoroutineExt` (`suspendRunCatching`).
 - `core/model/` — Immutable `@Immutable` / `@Serializable` domain models.
 - `core/designsystem/` — `theme/` tokens and reusable `components/`.
 - `core/datastore/` — `UserPreferencesStore`, `DataStoreOtaStateStore`, `PlaybackBandwidthStore`.
 - `core/data/` — `db/` (Room v5 + DAOs), `artwork/`, `backup/`, `dub/`, `catalog/`.
-- `core/network/` — `AnimaHttpClient`, `AnimaCronetProvider`, `AnimaCronetHttpExecutor`, `DomainCookieJar`, `SsrfGuard`, `StreamHeaderRegistry`, `WebViewCfChallengeSolver`.
+- `core/network/` — `AnimaHttpClient`, `CronetProvider` (`AnimaCronetProvider`), `CronetHttpExecutor` (`AnimaCronetHttpExecutor`), `DomainCookieJar`, `SsrfGuard`, `StreamHeaderRegistry`, `WebViewCfChallengeSolver`.
 - `core/engine/` — `AddonRuntime`, `AddonVmExecutor`, `AddonRequestCodec`, `AddonRepository`, `AddonResourceExecutor`, `AnimaHostBridge`, `OtaUpdateManager`, `MirrorRegistryManager`, `BytecodeCache`, `EngineCrypto`, `LoopbackHlsServer`.
 - `core/playback/` — `Media3PlayerManager`, `Media3ExoPlayerFactory`, `Media3PlayerCallbacks`, `Media3SourcePreparer`, `PlayerDataSourceRouter`, `PlayerFailoverCoordinator`, `PlayerTrackController`, `PipHelper`.
 - `core/subtitle/` — `SubtitleEngine`, `PlayerSubtitleController`, `HybridSubtitleParserFactory`, `AssFontPrefetcher`, `AssStyleOverrider`.
 - `core/download/` — `AnimaDownloadStore`, `DownloadStorePersistence`, `DownloadEnqueueCoordinator`, `AnimaDownloadService`, `ParallelDownloadCoordinator`, `HlsParallelDownloader`, `ParallelMp4Downloader`.
-- `feature/<name>/` — Isolated screens, state models, coordinators, and ViewModels (`home`, `schedule`, `explore`, `library`, `details`, `player/{state,landscape,portrait,sheets}`, `extensions`, `settings`).
+- `feature/<name>/` — Isolated screens, state models, coordinators, and ViewModels (`home/{hero}`, `schedule`, `explore`, `library`, `details/{state,components,sheets}`, `player/{state,landscape,portrait,sheets}`, `extensions`, `settings/{components,pages}`).
 
 ## Git, Versioning & Changelog Standards
 All commits, releases, and changelog entries MUST follow these three specifications:

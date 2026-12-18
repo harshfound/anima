@@ -2,6 +2,8 @@ package com.anima.app.core.download
 
 import android.os.SystemClock
 import co.touchlab.kermit.Logger
+import com.anima.app.core.common.Formatters
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.data.DownloadDao
 import com.anima.app.core.data.DownloadEntity
 import com.anima.app.core.datastore.PlaybackBandwidthStore
@@ -16,7 +18,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -136,7 +137,7 @@ internal class ParallelDownloadCoordinator(
                         finalBytes = hlsResult.totalBytes
                     }
 
-                    val savedSubs = runCatching { subtitleAssetsJob?.await() }.getOrNull().orEmpty()
+                    val savedSubs = suspendRunCatching { subtitleAssetsJob?.await() }.getOrNull().orEmpty()
                     val latestEntity = downloadDao.getById(downloadId) ?: entity
                     val subtitlesJson = if (savedSubs.isNotEmpty()) {
                         json.encodeToString(savedSubs)
@@ -255,7 +256,7 @@ internal class ParallelDownloadCoordinator(
             val deltaMs = (nowElapsed - prevSample.first).coerceAtLeast(1L)
             val deltaBytes = (bytesDownloaded - prevSample.second).coerceAtLeast(0L)
             val bps = (deltaBytes * 1000.0) / deltaMs
-            if (bps >= 1024.0) "${OfflineDownloadHelper.formatBytes(bps.toLong())}/s" else null
+            if (bps >= 1024.0) "${Formatters.formatBytes(bps.toLong())}/s" else null
         } else {
             null
         }

@@ -1,0 +1,14 @@
+{
+  "name": "anima",
+  "version": "0.15.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node sdk/runtime/server.mjs",
+    "start": "node sdk/runtime/server.mjs",
+    "build": "npm --prefix sdk run build",
+    "lint": "npm --prefix sdk run lint",
+    "test": "npm --prefix sdk test",
+    "postinstall": "npm --prefix sdk install --no-audit --no-fund"
+  }
+}

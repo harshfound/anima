@@ -9,6 +9,7 @@ import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.define
 import com.dokar.quickjs.binding.toJsObject
 import kotlinx.serialization.json.Json
+import java.util.Locale
 
 /**
  * Implements Anima `globalThis.AnimaHost` (`apiVersion = 1`) inside QuickJS,
@@ -249,7 +250,7 @@ internal class AnimaHostBridge(
             }
 
             function("log") { args ->
-                val level = args.getOrNull(0)?.toString()?.lowercase() ?: "info"
+                val level = args.getOrNull(0)?.toString()?.lowercase(Locale.ROOT) ?: "info"
                 val message = args.getOrNull(1)?.toString().orEmpty()
                 val extra = args.getOrNull(2)?.let { data ->
                     runCatching { " | ${translator.toJsonElement(data)}" }.getOrElse { " | $data" }

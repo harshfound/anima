@@ -3,14 +3,17 @@ package com.anima.app.feature.home
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anima.app.core.common.suspendRunCatching
+import com.anima.app.core.data.AnimeDetailService
 import com.anima.app.core.data.CatalogRepository
 import com.anima.app.core.data.ContinueWatchingItem
-import com.anima.app.core.data.HomeFeeds
+import com.anima.app.core.data.HomeCatalogService
+import com.anima.app.core.data.WatchProgressRepository
 import com.anima.app.core.data.WatchlistEntity
-import com.anima.app.core.data.WatchlistStatus
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.CanonicalIds
-import kotlinx.coroutines.CancellationException
+import com.anima.app.core.model.HomeFeeds
+import com.anima.app.core.model.WatchlistStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +40,9 @@ sealed interface HomeEffect {
 }
 
 class HomeViewModel(
+    private val homeCatalogService: HomeCatalogService,
+    private val animeDetailService: AnimeDetailService,
+    private val watchProgressRepository: WatchProgressRepository,
     private val catalogRepository: CatalogRepository,
 ) : ViewModel() {
 
@@ -49,11 +55,13 @@ class HomeViewModel(
     val effects = _effects.receiveAsFlow()
 
     private var feedsJob: Job? = null
+    private val pendingLibraryIds = mutableSetOf<String>()
+    private val pendingHistoryIds = mutableSetOf<String>()
 
     val state: StateFlow<HomeUiState> = combine(
         feedsState,
         catalogRepository.observeContinueWatchingItems(limit = 20),
-        catalogRepository.observeWatchlist(),
+        watchProgressRepository.observeWatchlist(),
         loadingState,
         refreshingState,
         errorState,
@@ -87,47 +95,76 @@ class HomeViewModel(
     }
 
     fun refresh() {
+        if (refreshingState.value && feedsJob?.isActive == true) return
         loadFeeds(forceRefresh = true)
     }
 
     fun prefetchDetail(canonicalId: String, ids: CanonicalIds? = null) {
         viewModelScope.launch {
-            try {
-                catalogRepository.prefetchAnime(canonicalId, ids)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-                // Best-effort hover/scroll prefetch.
-            }
+            suspendRunCatching { animeDetailService.prefetchAnime(canonicalId, ids) }
         }
     }
 
     fun toggleSpotlightLibrary(anime: AnimeCard) {
+        if (!pendingLibraryIds.add(anime.id)) return
         viewModelScope.launch {
-            val alreadySaved = anime.id in state.value.savedAnimeIds
-            if (alreadySaved) {
-                catalogRepository.removeFromWatchlist(anime.id)
-                _effects.trySend(HomeEffect.ShowMessage("Removed ${anime.displayTitle} from My List"))
-            } else {
-                catalogRepository.upsertWatchlist(anime, WatchlistStatus.WATCHING)
-                _effects.trySend(HomeEffect.ShowMessage("Added ${anime.displayTitle} to My List"))
+            try {
+                val alreadySaved = anime.id in state.value.savedAnimeIds
+                suspendRunCatching {
+                    if (alreadySaved) {
+                        watchProgressRepository.removeFromWatchlist(anime.id)
+                    } else {
+                        watchProgressRepository.upsertWatchlist(anime, WatchlistStatus.WATCHING)
+                    }
+                }.onSuccess {
+                    val msg = if (alreadySaved) {
+                        "Removed ${anime.displayTitle} from My List"
+                    } else {
+                        "Added ${anime.displayTitle} to My List"
+                    }
+                    _effects.trySend(HomeEffect.ShowMessage(msg))
+                }.onFailure { err ->
+                    _effects.trySend(HomeEffect.ShowMessage(err.message ?: "Unable to update My List"))
+                }
+            } finally {
+                pendingLibraryIds.remove(anime.id)
             }
         }
     }
 
     fun removeContinueWatching(item: ContinueWatchingItem) {
+        if (!pendingHistoryIds.add(item.primaryId)) return
         viewModelScope.launch {
-            catalogRepository.clearWatchHistoryEntry(item.primaryId)
-            _effects.trySend(HomeEffect.ShowMessage("Removed ${item.title} from Continue Watching"))
+            try {
+                suspendRunCatching {
+                    watchProgressRepository.clearWatchHistoryEntry(item.primaryId)
+                }.onSuccess {
+                    _effects.trySend(HomeEffect.ShowMessage("Removed ${item.title} from Continue Watching"))
+                }.onFailure { err ->
+                    _effects.trySend(HomeEffect.ShowMessage(err.message ?: "Unable to remove item"))
+                }
+            } finally {
+                pendingHistoryIds.remove(item.primaryId)
+            }
         }
     }
 
     fun markContinueWatchingCompleted(item: ContinueWatchingItem) {
+        if (!pendingHistoryIds.add(item.primaryId)) return
         viewModelScope.launch {
-            catalogRepository.markContinueWatchingCompleted(item)
-            _effects.trySend(
-                HomeEffect.ShowMessage("Marked ${item.title} Ep ${item.targetEpisodeNumber} completed"),
-            )
+            try {
+                suspendRunCatching {
+                    catalogRepository.markContinueWatchingCompleted(item)
+                }.onSuccess {
+                    _effects.trySend(
+                        HomeEffect.ShowMessage("Marked ${item.title} Ep ${item.targetEpisodeNumber} completed"),
+                    )
+                }.onFailure { err ->
+                    _effects.trySend(HomeEffect.ShowMessage(err.message ?: "Unable to mark episode watched"))
+                }
+            } finally {
+                pendingHistoryIds.remove(item.primaryId)
+            }
         }
     }
 
@@ -141,20 +178,25 @@ class HomeViewModel(
             }
             errorState.value = null
 
-            catalogRepository.observeHomeFeeds(forceRefresh = forceRefresh)
-                .collectLatest { swr ->
-                    if (swr.data != null && !swr.data.isEmpty) {
-                        feedsState.value = swr.data
-                        loadingState.value = false
+            try {
+                homeCatalogService.observeHomeFeeds(forceRefresh = forceRefresh)
+                    .collectLatest { swr ->
+                        if (swr.data != null && !swr.data.isEmpty) {
+                            feedsState.value = swr.data
+                            loadingState.value = false
+                        }
+                        if (!swr.isRefreshing) {
+                            loadingState.value = false
+                            refreshingState.value = false
+                        }
+                        if (swr.error != null && swr.data == null && feedsState.value == null) {
+                            errorState.value = swr.error.message ?: "Unable to load Home"
+                        }
                     }
-                    if (!swr.isRefreshing) {
-                        loadingState.value = false
-                        refreshingState.value = false
-                    }
-                    if (swr.error != null && swr.data == null && feedsState.value == null) {
-                        errorState.value = swr.error.message ?: "Unable to load Home"
-                    }
-                }
+            } finally {
+                refreshingState.value = false
+                loadingState.value = false
+            }
         }
     }
 }

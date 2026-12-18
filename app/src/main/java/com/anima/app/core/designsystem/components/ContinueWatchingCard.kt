@@ -31,12 +31,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anima.app.R
 import com.anima.app.core.data.ContinueWatchingItem
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.designsystem.theme.animaCombinedPressScale
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private val UpNextGlassTint = Color(0xFF6D28D9).copy(alpha = 0.62f)
@@ -63,7 +63,7 @@ fun ContinueWatchingCard(
                 if (hours > 0L) "${hours}h ${mins}m left" else "${minsLeft}m left"
             }
             progress > 0f -> "${(progress * 100f).roundToInt().coerceIn(1, 99)}% watched"
-            else -> item.category.uppercase()
+            else -> item.category.uppercase(Locale.ROOT)
         }
     }
 
@@ -127,7 +127,7 @@ fun ContinueWatchingCard(
                 .padding(horizontal = 9.dp, vertical = 3.5.dp),
         ) {
             Text(
-                text = "EP ${item.targetEpisodeNumber} · ${item.category.uppercase()}",
+                text = "EP ${item.targetEpisodeNumber} · ${item.category.uppercase(Locale.ROOT)}",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -223,7 +223,7 @@ fun ContinueWatchingCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_play),
+                        painter = painterResource(AnimaIcons.Play),
                         contentDescription = if (item.isUpNext) "Play Next" else "Resume",
                         tint = AnimaColors.OnPrimary,
                         modifier = Modifier.size(12.dp),

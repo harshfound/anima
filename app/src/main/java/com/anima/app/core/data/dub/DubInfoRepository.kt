@@ -1,11 +1,14 @@
 package com.anima.app.core.data
 
 import co.touchlab.kermit.Logger
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.datastore.UserPreferencesStore
+import com.anima.app.core.model.AniScheduleParsedIndex
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.AnimeStatus
 import com.anima.app.core.model.CanonicalIds
-import com.anima.app.core.common.suspendRunCatching
+import com.anima.app.core.model.DubCatalogSnapshot
+import com.anima.app.core.model.ScheduleEntry
 import com.anima.app.core.network.SsrfBlockedException
 import com.anima.app.core.network.SsrfGuard
 import kotlinx.coroutines.CoroutineDispatcher
@@ -133,6 +136,14 @@ class DubInfoRepository(
         return cards.map { card ->
             val dubbed = isCatalogDubbed(card.ids, card.id)
             if (card.hasDub == dubbed) card else card.copy(hasDub = dubbed)
+        }
+    }
+
+    fun decorateScheduleEntries(entries: List<ScheduleEntry>): List<ScheduleEntry> {
+        if (entries.isEmpty()) return entries
+        return entries.map { entry ->
+            val dubbed = isCatalogDubbed(entry.anime.ids, entry.anime.id)
+            if (entry.anime.hasDub == dubbed) entry else entry.copy(anime = entry.anime.copy(hasDub = dubbed))
         }
     }
 
@@ -291,26 +302,5 @@ class DubInfoRepository(
             ignoreUnknownKeys = true
             isLenient = true
         }
-
-        fun evaluateEpisodeDubAvailable(
-            snapshot: DubCatalogSnapshot,
-            ids: CanonicalIds,
-            status: AnimeStatus?,
-            episodeNumber: Int,
-            rawCanonicalId: String? = null,
-        ): Boolean = DubInfoParser.evaluateEpisodeDubAvailable(snapshot, ids, status, episodeNumber, rawCanonicalId)
-
-        fun parseMalDubsJson(raw: String): Set<Int> = DubInfoParser.parseMalDubsJson(raw)
-
-        fun parseAniScheduleEpisodeFeedJson(raw: String): AniScheduleParsedIndex =
-            DubInfoParser.parseAniScheduleEpisodeFeedJson(raw)
-
-        fun parseAniScheduleScheduleJson(raw: String): AniScheduleParsedIndex =
-            DubInfoParser.parseAniScheduleScheduleJson(raw)
-
-        fun mergeAniScheduleIndices(
-            first: AniScheduleParsedIndex,
-            second: AniScheduleParsedIndex,
-        ): AniScheduleParsedIndex = DubInfoParser.mergeAniScheduleIndices(first, second)
     }
 }

@@ -5,6 +5,7 @@ import com.anima.app.core.model.AddonResource
 import com.anima.app.core.model.CanonicalIds
 import com.anima.app.core.model.DiagnosticEvent
 import com.anima.app.core.model.EpisodeGuide
+import com.anima.app.core.model.EpisodeGuideResult
 import com.anima.app.core.model.EpisodeMeta
 import com.anima.app.core.model.FillerStatus
 import com.anima.app.core.model.ResourceEnvelope

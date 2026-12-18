@@ -8,6 +8,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import com.anima.app.core.network.AnimaHttpClient
 import com.anima.app.core.network.DomainCookieJar
 import java.util.TreeMap
+import java.util.Locale
 
 /**
  * Strict header isolation & Media3 [HttpDataSource.Factory] wrapper for Anima.
@@ -123,7 +124,7 @@ internal object PlayerHeaders {
         }
     }
 
-    private fun canonicalHeaderName(key: String): String = when (key.lowercase()) {
+    private fun canonicalHeaderName(key: String): String = when (key.lowercase(Locale.ROOT)) {
         "user-agent" -> "User-Agent"
         "referer" -> "Referer"
         "origin" -> "Origin"

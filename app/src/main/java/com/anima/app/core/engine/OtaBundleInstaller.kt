@@ -2,6 +2,7 @@ package com.anima.app.core.engine
 
 import android.os.Build
 import co.touchlab.kermit.Logger
+import com.anima.app.core.common.sanitizeId
 import com.anima.app.core.model.AddonInstallState
 import com.anima.app.core.model.AddonManifest
 import com.anima.app.core.model.ManifestAddon
@@ -24,10 +25,10 @@ internal class OtaBundleInstaller(
     private val log = Logger.withTag("AnimaOtaInstaller")
 
     fun activeBundleFile(addonId: String): File =
-        File(addonsRootDir, "active/${sanitizeId(addonId)}.mjs")
+        File(addonsRootDir, "active/${addonId.sanitizeId()}.mjs")
 
     fun previousBundleFile(addonId: String): File =
-        File(addonsRootDir, "prev/${sanitizeId(addonId)}.mjs")
+        File(addonsRootDir, "prev/${addonId.sanitizeId()}.mjs")
 
     suspend fun seedBundledBundles(bundledManifest: AddonManifest) {
         val source = bundledAssetSource ?: return
@@ -305,9 +306,6 @@ internal class OtaBundleInstaller(
             tmp.delete()
         }
     }
-
-    private fun sanitizeId(id: String): String =
-        id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
 
     private sealed interface BundleDownloadResult {
         data object NotModified : BundleDownloadResult

@@ -11,6 +11,7 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.Locale
 
 class SsrfBlockedException(message: String) : IOException(message)
 
@@ -33,7 +34,7 @@ class SsrfGuard(
             throw SsrfBlockedException("Blocked non-HTTP(S) scheme: ${parsed.scheme}")
         }
 
-        val host = parsed.host.lowercase()
+        val host = parsed.host.lowercase(Locale.ROOT)
         if (!allowLoopbackForTesting && isBlockedHostname(host)) {
             throw SsrfBlockedException("Blocked local/internal hostname: $host")
         }
@@ -59,7 +60,7 @@ class SsrfGuard(
 
     fun validateUrl(rawUrl: String): HttpUrl {
         val parsed = validateUrlSyntaxOnly(rawUrl)
-        val host = parsed.host.lowercase()
+        val host = parsed.host.lowercase(Locale.ROOT)
 
         val resolved = try {
             dnsResolver(host)
@@ -146,7 +147,7 @@ class SsrfGuard(
     fun wrapOkHttpClient(baseClient: OkHttpClient): OkHttpClient {
         val guard = this
         val guardedDns = Dns { hostname ->
-            if (!allowLoopbackForTesting && isBlockedHostname(hostname.lowercase())) {
+            if (!allowLoopbackForTesting && isBlockedHostname(hostname.lowercase(Locale.ROOT))) {
                 throw SsrfBlockedException("Blocked hostname: $hostname")
             }
             val addresses = dnsResolver(hostname)

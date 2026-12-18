@@ -1,8 +1,6 @@
 package com.anima.app.core.download
 
-import com.anima.app.core.model.AudioCategory
 import com.anima.app.core.model.StreamFormat
-import com.anima.app.core.model.StreamPresentation
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleFormat
 import com.anima.app.core.network.AnimaHttpClient

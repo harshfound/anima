@@ -1,7 +1,7 @@
 package com.anima.app.feature.player.state
 
 import com.anima.app.core.data.AnimePlaybackPrefsEntity
-import com.anima.app.core.data.CatalogRepository
+import com.anima.app.core.data.WatchProgressRepository
 import com.anima.app.core.datastore.UserPreferences
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.model.AnimeIdentity
@@ -38,7 +38,7 @@ internal class PlayerProgressiveStreamResolver(
     private val uiState: MutableStateFlow<PlayerUiState>,
     private val playerManager: Media3PlayerManager,
     private val addonRepository: AddonRepository,
-    private val catalogRepository: CatalogRepository,
+    private val watchProgressRepository: WatchProgressRepository,
     private val applyCategoryAndSubFilter: (List<StreamSource>, PlayCategory, SubFilterMode) -> List<StreamSource>,
     private val rebuildGroups: (
         addons: List<ManifestAddon>,
@@ -56,9 +56,11 @@ internal class PlayerProgressiveStreamResolver(
         streamAddons: List<ManifestAddon>,
         effectiveSubLang: String,
         resumeMs: Long,
+        generation: Long,
     ) {
+        if (generation != session.loadGeneration) return
         val finalIds = session.resolvedIds ?: seedIds
-        val identity = session.resolvedMeta?.let { catalogRepository.buildAnimeIdentity(it, finalIds) }
+        val identity = session.resolvedMeta?.let { watchProgressRepository.buildAnimeIdentity(it, finalIds) }
             ?: AnimeIdentity(id = finalIds.primary, ids = finalIds, title = uiState.value.animeTitle, episodeCount = uiState.value.totalEpisodes)
         val episodeRef = session.currentEpisodeMeta?.toEpisodeRef()
             ?: EpisodeRef(number = args.episodeNumber, absoluteNumber = args.episodeNumber, kind = EpisodeKind.REGULAR)
@@ -74,7 +76,7 @@ internal class PlayerProgressiveStreamResolver(
         ): List<StreamSource> = applyCategoryAndSubFilter(session.sessionStreams, cat, filterMode)
 
         suspend fun startPlaybackNow() {
-            if (playbackStarted) return
+            if (playbackStarted || generation != session.loadGeneration) return
             val targetCat = uiState.value.category
             val ranked = rankCategoryStreams(targetCat, uiState.value.subFilterMode)
             if (ranked.isEmpty()) return
@@ -121,8 +123,10 @@ internal class PlayerProgressiveStreamResolver(
                 category = StreamQueryCategory.ALL,
                 preferredLanguages = listOf(effectiveSubLang, "en").distinct(),
             ).collect { event ->
+                if (generation != session.loadGeneration) return@collect
                 when (event) {
                     is ProgressiveEvent.Source -> stateMutex.withLock {
+                        if (generation != session.loadGeneration) return@withLock
                         val incoming = event.source
                         session.sessionStreams.add(incoming)
                         val targetCat = uiState.value.category
@@ -163,6 +167,7 @@ internal class PlayerProgressiveStreamResolver(
                         }
                     }
                     is ProgressiveEvent.Subtitle -> stateMutex.withLock {
+                        if (generation != session.loadGeneration) return@withLock
                         session.sessionSubtitles.add(event.subtitle)
                         if (playbackStarted) {
                             playerManager.appendSubtitles(listOf(event.subtitle))
@@ -173,12 +178,14 @@ internal class PlayerProgressiveStreamResolver(
                         }
                     }
                     is ProgressiveEvent.Skip -> stateMutex.withLock {
+                        if (generation != session.loadGeneration) return@withLock
                         collectedSkips.add(event.marker)
                         uiState.update { st ->
                             st.copy(skipMarkers = SkipTimeMatcher.mergeSkipMarkers(st.skipMarkers + event.marker, emptyList()))
                         }
                     }
                     is ProgressiveEvent.AddonCompleted -> stateMutex.withLock {
+                        if (generation != session.loadGeneration) return@withLock
                         session.sessionLoadingAddons.remove(event.addonId)
                         val ranked = rankCategoryStreams()
                         if (!playbackStarted && ranked.isNotEmpty() && graceWindowJob == null) {
@@ -197,10 +204,13 @@ internal class PlayerProgressiveStreamResolver(
             }
             graceWindowJob?.cancel()
             stateMutex.withLock {
-                if (!playbackStarted && rankCategoryStreams().isNotEmpty()) startPlaybackNow()
+                if (!playbackStarted && generation == session.loadGeneration && rankCategoryStreams().isNotEmpty()) {
+                    startPlaybackNow()
+                }
             }
         }
 
+        if (generation != session.loadGeneration) return
         val finalCounts = PlayerStreamHelper.computeStreamCounts(session.sessionStreams)
         session.sessionLoadingAddons.clear()
         uiState.update { st ->

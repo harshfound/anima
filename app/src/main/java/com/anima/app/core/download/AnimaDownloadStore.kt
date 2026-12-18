@@ -11,8 +11,6 @@ import com.anima.app.core.data.DownloadDao
 import com.anima.app.core.data.DownloadEntity
 import com.anima.app.core.datastore.PlaybackBandwidthStore
 import com.anima.app.core.datastore.UserPreferencesStore
-import com.anima.app.core.engine.AddonRepository
-import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.AudioCategory
 import com.anima.app.core.model.CanonicalIds
 import com.anima.app.core.model.DownloadStatus
@@ -43,7 +41,6 @@ class AnimaDownloadStore(
     httpClient: AnimaHttpClient,
     headerRegistry: StreamHeaderRegistry,
     private val downloadDao: DownloadDao,
-    addonRepository: AddonRepository,
     private val preferencesStore: UserPreferencesStore,
     private val applicationScope: CoroutineScope,
     json: Json = UserPreferencesStore.DefaultJson,
@@ -74,7 +71,6 @@ class AnimaDownloadStore(
     private val enqueueCoordinator = DownloadEnqueueCoordinator(
         headerRegistry = headerRegistry,
         downloadDao = downloadDao,
-        addonRepository = addonRepository,
         preferencesStore = preferencesStore,
         persistence = persistence,
         offlineSubtitleFetcher = offlineSubtitleFetcher,
@@ -113,19 +109,6 @@ class AnimaDownloadStore(
         offlineSubtitleFetcher.loadOfflineFonts(downloadId, onFont)
     }
 
-    suspend fun enqueueEpisodeFromAddons(
-        detail: AnimeMeta,
-        canonicalIds: CanonicalIds,
-        episodeNumber: Int,
-        episodeId: String?,
-        episodeTitle: String?,
-        thumbnailUrl: String?,
-        category: AudioCategory,
-        preferredQuality: String,
-    ): Result<String> = enqueueCoordinator.enqueueEpisodeFromAddons(
-        detail, canonicalIds, episodeNumber, episodeId, episodeTitle, thumbnailUrl, category, preferredQuality,
-    )
-
     suspend fun enqueueEpisodeWithSource(
         animePrimaryId: String,
         canonicalIds: CanonicalIds,
@@ -144,15 +127,6 @@ class AnimaDownloadStore(
         animePrimaryId, canonicalIds, animeTitle, posterUrl, episodeNumber, episodeId, episodeTitle,
         thumbnailUrl, category, source, externalSubtitles, preferredQuality, episodeDurationSeconds,
     )
-
-    fun enqueueBatchEpisodes(
-        detail: AnimeMeta,
-        canonicalIds: CanonicalIds,
-        episodes: List<Pair<Int, Pair<String?, String?>>>,
-        thumbnailsByEp: Map<Int, String?>,
-        category: AudioCategory,
-        preferredQuality: String,
-    ) = enqueueCoordinator.enqueueBatchEpisodes(detail, canonicalIds, episodes, thumbnailsByEp, category, preferredQuality)
 
     suspend fun probeStreamSizeBytes(
         source: StreamSource,

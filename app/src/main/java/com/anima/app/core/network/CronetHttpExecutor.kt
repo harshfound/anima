@@ -17,6 +17,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.Locale
 
 /**
  * Unified HTTP/2 + HTTP/3 + Chrome-TLS executor for `AnimaHostBridge`.
@@ -63,7 +64,7 @@ class AnimaCronetHttpExecutor(
             useCookieJar = req.useCookieJar,
             cookieJar = cookieJar,
         )
-        val transport = req.transport.trim().lowercase()
+        val transport = req.transport.trim().lowercase(Locale.ROOT)
 
         if (transport == "auto" || transport == "cronet" || transport == "http2") {
             val httpEngine = cronetProvider?.getOrCreateHttpEngine()
@@ -75,7 +76,7 @@ class AnimaCronetHttpExecutor(
                     return PlatformHttpEngineRunner.execute(
                         engine = httpEngine,
                         url = validatedUrl,
-                        method = req.method.uppercase(),
+                        method = req.method.uppercase(Locale.ROOT),
                         headers = mergedHeaders,
                         body = req.body,
                         timeoutMs = timeoutMs,
@@ -102,7 +103,7 @@ class AnimaCronetHttpExecutor(
                     return CronetEngineRunner.execute(
                         engine = cronetEngine,
                         url = validatedUrl,
-                        method = req.method.uppercase(),
+                        method = req.method.uppercase(Locale.ROOT),
                         headers = mergedHeaders,
                         body = req.body,
                         timeoutMs = timeoutMs,
@@ -127,7 +128,7 @@ class AnimaCronetHttpExecutor(
         return withContext(Dispatchers.IO) {
             executeWithOkHttp(
                 url = validatedUrl,
-                method = req.method.uppercase(),
+                method = req.method.uppercase(Locale.ROOT),
                 headers = mergedHeaders,
                 body = req.body,
                 timeoutMs = timeoutMs,
@@ -178,7 +179,7 @@ class AnimaCronetHttpExecutor(
                 }
                 val respHeaders = linkedMapOf<String, String>()
                 for (name in response.headers.names()) {
-                    val lower = name.lowercase()
+                    val lower = name.lowercase(Locale.ROOT)
                     if (lower == "content-encoding" || lower == "content-length") continue
                     respHeaders[lower] = response.headers.values(name).joinToString("\n")
                 }

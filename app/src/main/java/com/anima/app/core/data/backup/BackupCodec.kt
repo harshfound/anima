@@ -9,6 +9,7 @@ import com.anima.app.core.model.SubtitleFontOption
 import com.anima.app.core.model.SubtitleStyleConfig
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Locale
 
 object BackupCodec {
     private val PrettyJson = Json {
@@ -174,7 +175,7 @@ object BackupCodec {
     fun BackupPreferences.toUserPreferences() = UserPreferences(
         preferredCategory = AudioCategory.fromWire(preferredCategory),
         preferredQuality = preferredQuality.trim().ifBlank { "1080p" },
-        preferredSubtitleLang = preferredSubtitleLang.trim().lowercase().ifBlank { "en" },
+        preferredSubtitleLang = preferredSubtitleLang.trim().lowercase(Locale.ROOT).ifBlank { "en" },
         subtitleFontSizeSp = subtitleFontSizeSp.coerceIn(10f, 36f),
         subtitleStyle = SubtitleStyleConfig(
             font = SubtitleFontOption.fromWire(subtitleFont),

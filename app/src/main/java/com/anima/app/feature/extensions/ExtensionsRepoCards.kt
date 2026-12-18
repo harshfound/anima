@@ -24,10 +24,58 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anima.app.R
+import com.anima.app.core.designsystem.components.AnimaGlassIconButton
+import com.anima.app.core.designsystem.components.AnimaIcons
 import com.anima.app.core.designsystem.components.MonochromePill
 import com.anima.app.core.designsystem.components.PillTone
 import com.anima.app.core.designsystem.theme.AnimaColors
+
+@Composable
+internal fun ExtensionsTopBar(
+    isRefreshingAll: Boolean,
+    onBack: () -> Unit,
+    onRefreshAll: () -> Unit,
+    onOpenAddRepo: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AnimaGlassIconButton(
+            iconRes = AnimaIcons.ChevronLeft,
+            contentDescription = "Back",
+            size = 48.dp,
+            onClick = onBack,
+        )
+
+        Text(
+            text = "Extensions",
+            style = MaterialTheme.typography.headlineSmall,
+            color = AnimaColors.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+
+        if (isRefreshingAll) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = AnimaColors.PrimaryAccent,
+            )
+        } else {
+            IconButton(onClick = onRefreshAll, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    painter = painterResource(AnimaIcons.Refresh),
+                    contentDescription = "Sync repositories",
+                    tint = AnimaColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        MonochromePill(text = "+ Add Repo", tone = PillTone.Selected, onClick = onOpenAddRepo)
+    }
+}
 
 @Composable
 internal fun RepositoryHeaderCard(
@@ -76,7 +124,7 @@ internal fun RepositoryHeaderCard(
                     } else {
                         IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_refresh),
+                                painter = painterResource(AnimaIcons.Refresh),
                                 contentDescription = "Refresh repository",
                                 tint = AnimaColors.TextSecondary,
                                 modifier = Modifier.size(18.dp),

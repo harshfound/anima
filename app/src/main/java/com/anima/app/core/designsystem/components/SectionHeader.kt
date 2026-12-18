@@ -19,7 +19,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anima.app.R
 import com.anima.app.core.designsystem.theme.AnimaColors
 
 @Composable
@@ -77,7 +76,7 @@ fun SectionHeader(
                     color = AnimaColors.TextSecondary,
                 )
                 Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
+                    painter = painterResource(AnimaIcons.ChevronRight),
                     contentDescription = actionLabel,
                     tint = AnimaColors.TextSecondary,
                     modifier = Modifier.size(14.dp),

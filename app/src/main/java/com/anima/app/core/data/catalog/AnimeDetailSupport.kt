@@ -1,11 +1,12 @@
 package com.anima.app.core.data
 
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.AnimeStatus
 import com.anima.app.core.model.CanonicalIds
+import com.anima.app.core.model.ComposedAnimeDetail
 import com.anima.app.core.model.RelationType
-import com.anima.app.core.common.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,7 +19,7 @@ import kotlinx.serialization.json.Json
  * Shared artwork, dub decoration, episode-guide dub attachment, and season-chain helpers
  * extracted from [AnimeDetailService] to keep each file focused and concise.
  */
-internal class AnimeDetailSupport(
+class AnimeDetailSupport(
     private val addonRepository: AddonRepository,
     private val catalogCacheDao: CatalogCacheDao,
     private val watchlistDao: WatchlistDao,

@@ -4,8 +4,9 @@ import androidx.media3.common.MimeTypes
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleFormat
 import com.anima.app.core.model.SubtitleTrack
-import com.anima.app.core.playback.StreamLabelSanitizer
+import com.anima.app.core.playback.StreamFormatting
 import com.anima.app.core.playback.SubtitleTrackKind
+import java.util.Locale
 
 /**
  * Subtitle track label formatting, kind classification, MIME inference, and origin display.
@@ -66,13 +67,13 @@ internal object SubtitleFormatting {
             ?: boundStream?.addonId
         val provider = when {
             ownerId.equals("local", ignoreCase = true) -> "Local"
-            ownerId != null -> StreamLabelSanitizer.addonDisplayName(
+            ownerId != null -> StreamFormatting.addonDisplayName(
                 rawName = addonNamesById[ownerId],
                 addonId = ownerId,
             )
             else -> null
         }
-        val server = boundStream?.let { StreamLabelSanitizer.formatStreamTitle(it) }
+        val server = boundStream?.let { StreamFormatting.formatStreamTitle(it) }
             ?.takeIf { it.isNotBlank() && !it.equals(provider, ignoreCase = true) }
         val fmt = track.format.name
         return listOfNotNull(provider, server, fmt).distinct().joinToString(" · ")
@@ -85,7 +86,7 @@ internal object SubtitleFormatting {
     }
 
     fun isAssMimeType(mimeType: String?): Boolean {
-        val norm = mimeType?.trim()?.lowercase().orEmpty()
+        val norm = mimeType?.trim()?.lowercase(Locale.ROOT).orEmpty()
         return norm == MimeTypes.TEXT_SSA ||
             norm == "text/x-ass" ||
             norm == "text/ass" ||
@@ -94,12 +95,12 @@ internal object SubtitleFormatting {
     }
 
     fun inferFormatFromUrlOrMime(url: String?, mimeType: String?): SubtitleFormat {
-        val mime = mimeType?.lowercase().orEmpty()
+        val mime = mimeType?.lowercase(Locale.ROOT).orEmpty()
         if (mime.contains("ssa") || mime.contains("ass")) return SubtitleFormat.ASS
         if (mime.contains("vtt")) return SubtitleFormat.VTT
         if (mime.contains("subrip") || mime.contains("srt")) return SubtitleFormat.SRT
 
-        val cleanUrl = url?.substringBefore('?')?.lowercase().orEmpty()
+        val cleanUrl = url?.substringBefore('?')?.lowercase(Locale.ROOT).orEmpty()
         return when {
             cleanUrl.endsWith(".ass") -> SubtitleFormat.ASS
             cleanUrl.endsWith(".ssa") -> SubtitleFormat.SSA
@@ -122,6 +123,6 @@ internal object SubtitleFormatting {
         "ru" -> "Russian"
         "it" -> "Italian"
         "vi" -> "Vietnamese"
-        else -> raw.trim().replaceFirstChar { it.uppercase() }.ifBlank { "Unknown" }
+        else -> raw.trim().replaceFirstChar { it.uppercase(Locale.ROOT) }.ifBlank { "Unknown" }
     }
 }

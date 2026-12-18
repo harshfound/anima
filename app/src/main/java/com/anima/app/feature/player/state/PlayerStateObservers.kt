@@ -1,12 +1,13 @@
 package com.anima.app.feature.player.state
 
-import com.anima.app.core.data.CatalogRepository
+import com.anima.app.core.common.suspendRunCatching
+import com.anima.app.core.data.AnimeDetailService
+import com.anima.app.core.data.WatchProgressRepository
 import com.anima.app.core.datastore.UserPreferencesStore
 import com.anima.app.core.download.AnimaDownloadStore
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.CanonicalIds
 import com.anima.app.core.model.PlayCategory
-import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.playback.Media3PlayerManager
 import com.anima.app.core.playback.PlayerLaunchArgs
 import com.anima.app.core.playback.PlayerManagerEvent
@@ -27,7 +28,8 @@ internal class PlayerStateObservers(
     private val session: PlayerSessionData,
     private val uiState: MutableStateFlow<PlayerUiState>,
     private val playerManager: Media3PlayerManager,
-    private val catalogRepository: CatalogRepository,
+    private val animeDetailService: AnimeDetailService,
+    private val watchProgressRepository: WatchProgressRepository,
     private val preferencesStore: UserPreferencesStore,
     private val downloadStore: AnimaDownloadStore?,
     private val progressCoordinator: PlayerProgressCoordinator,
@@ -76,7 +78,7 @@ internal class PlayerStateObservers(
     private fun observeAnimeDetailStream(canonicalIds: CanonicalIds, episodeNumber: Int) {
         detailObserverJob?.cancel()
         detailObserverJob = scope.launch {
-            catalogRepository.observeAnimeDetail(canonicalIds.primary, canonicalIds).collect { swr ->
+            animeDetailService.observeAnimeDetail(canonicalIds.primary, canonicalIds).collect { swr ->
                 val detail = swr.data ?: return@collect
                 session.resolvedMeta = detail.meta
                 session.resolvedIds = detail.ids
@@ -112,7 +114,7 @@ internal class PlayerStateObservers(
     private fun loadSeasonAndWatchOrder(meta: AnimeMeta) {
         seasonGraphJob?.cancel()
         seasonGraphJob = scope.launch {
-            val nodes = suspendRunCatching { catalogRepository.resolveSeasonChain(meta) }.getOrNull().orEmpty()
+            val nodes = suspendRunCatching { animeDetailService.resolveSeasonChain(meta) }.getOrNull().orEmpty()
             val (seasonItems, combined) = PlayerStreamHelper.buildWatchOrderItems(meta, nodes)
             uiState.update { it.copy(seasonNodes = seasonItems, watchOrderItems = combined) }
         }
@@ -121,7 +123,7 @@ internal class PlayerStateObservers(
     private fun observeWatchlistState(canonicalIds: CanonicalIds) {
         watchlistObserverJob?.cancel()
         watchlistObserverJob = scope.launch {
-            catalogRepository.observeWatchlistEntry(canonicalIds).collect { entry ->
+            watchProgressRepository.observeWatchlistEntry(canonicalIds).collect { entry ->
                 uiState.update { it.copy(isBookmarked = entry != null) }
             }
         }

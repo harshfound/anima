@@ -1,8 +1,13 @@
 package com.anima.app.core.download
 
+import com.anima.app.core.model.Mp4ChunkState
+import com.anima.app.core.model.Mp4ProbeResult
 import com.anima.app.core.network.AnimaHttpClient
+import com.anima.app.core.playback.DataUriCodec
+import com.anima.app.core.playback.PlayerHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -11,6 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.Request
@@ -21,8 +27,14 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import com.anima.app.core.playback.DataUriCodec
-import com.anima.app.core.playback.PlayerHeaders
+import java.util.Locale
+
+@Serializable
+internal data class Mp4Checkpoint(
+    val url: String,
+    val totalBytes: Long,
+    val chunks: List<Mp4ChunkState>,
+)
 
 /**
  * High-speed 16-chunk parallel byte-range MP4 downloader with checkpoint resume and adaptive throttling.
@@ -52,7 +64,7 @@ internal class ParallelMp4Downloader(
                 .build()
             probeClient.newCall(headReq).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
-                val ctype = resp.header("Content-Type")?.lowercase()
+                val ctype = resp.header("Content-Type")?.lowercase(Locale.ROOT)
                 if (ctype != null && (ctype.contains("text/html") || ctype.contains("mpegurl"))) {
                     return@use Mp4ProbeResult(-1L, false, ctype)
                 }
@@ -78,7 +90,7 @@ internal class ParallelMp4Downloader(
                 .apply { exact.allHeaders.forEach { (k, v) -> header(k, v) } }
                 .build()
             probeClient.newCall(rangeReq).execute().use { resp ->
-                val ctype = resp.header("Content-Type")?.lowercase()
+                val ctype = resp.header("Content-Type")?.lowercase(Locale.ROOT)
                 if (ctype != null && (ctype.contains("text/html") || ctype.contains("mpegurl"))) {
                     return@use null
                 }
@@ -198,7 +210,9 @@ internal class ParallelMp4Downloader(
                     workers.awaitAll()
                 }
             } catch (ce: CancellationException) {
-                checkpointMutex.withLock { saveCheckpoint(checkpointFile, checkpoint) }
+                withContext(NonCancellable) {
+                    checkpointMutex.withLock { saveCheckpoint(checkpointFile, checkpoint) }
+                }
                 throw ce
             }
             channel.force(true)

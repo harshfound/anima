@@ -4,10 +4,11 @@ import com.anima.app.core.data.WatchlistEntity
 import com.anima.app.navigation.AnimaRoute
 import com.anima.app.core.model.AnimeFormat
 import com.anima.app.core.model.AudioCategory
+import com.anima.app.core.common.DateFormatters
 import com.anima.app.feature.library.LibraryTab
 import com.anima.app.feature.library.toAnimeCard
-import com.anima.app.feature.schedule.ScheduleTimeFormatter
 import com.anima.app.feature.explore.ExploreFilterState
+import com.anima.app.feature.schedule.ScheduleCalendar
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,15 +37,15 @@ class AnimaFeatureLogicTest {
     }
 
     @Test
-    fun `ScheduleTimeFormatter formats countdown and builds 7-day tabs`() {
-        val days = ScheduleTimeFormatter.buildWeekDays(nowMs = 1_700_000_000_000L)
+    fun `ScheduleCalendar and DateFormatters format schedule countdown and build 7-day tabs`() {
+        val days = ScheduleCalendar.buildWeekDays(nowMs = 1_700_000_000_000L)
         assertEquals(7, days.size)
         assertEquals("Today", days.first().shortLabel)
         assertTrue(days.all { it.endEpochSec > it.startEpochSec })
 
-        assertEquals("Aired", ScheduleTimeFormatter.formatCountdown(1000L, 1000L))
-        assertEquals("in 2h 5m", ScheduleTimeFormatter.formatCountdown(1000L + 7_500L, 1000L))
-        assertEquals("in 1d 2h", ScheduleTimeFormatter.formatCountdown(1000L + 93_600L, 1000L))
+        assertEquals("Aired", DateFormatters.formatScheduleCountdown(1000L, 1000L))
+        assertEquals("in 2h 5m", DateFormatters.formatScheduleCountdown(1000L + 7_500L, 1000L))
+        assertEquals("in 1d 2h", DateFormatters.formatScheduleCountdown(1000L + 93_600L, 1000L))
     }
 
     @Test
@@ -87,9 +88,9 @@ class AnimaFeatureLogicTest {
     }
 
     @Test
-    fun `ScheduleTimeFormatter builds 14-day schedule horizon and time slots`() {
-        val anchorMs = ScheduleTimeFormatter.todayStartEpochMs(1_700_000_000_000L) - 86_400_000L
-        val days = ScheduleTimeFormatter.buildScheduleDays(
+    fun `ScheduleCalendar builds 14-day schedule horizon`() {
+        val anchorMs = DateFormatters.todayStartEpochMs(1_700_000_000_000L) - 86_400_000L
+        val days = ScheduleCalendar.buildScheduleDays(
             anchorStartMs = anchorMs,
             dayCount = 14,
             nowMs = 1_700_000_000_000L,

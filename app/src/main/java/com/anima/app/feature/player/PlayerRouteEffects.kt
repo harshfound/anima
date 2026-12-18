@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -15,7 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -24,11 +26,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.anima.app.core.playback.PipHelper
 import com.anima.app.core.playback.PlayerLaunchArgs
-import kotlinx.coroutines.delay
 import com.anima.app.feature.player.state.PlaybackDrawer
 import com.anima.app.feature.player.state.PlayerEffect
 import com.anima.app.feature.player.state.PlayerUiState
 import com.anima.app.feature.player.state.PlayerViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun rememberLocalSubtitlePicker(
@@ -57,11 +59,14 @@ internal fun PlayerRouteSideEffects(
     brightnessFraction: Float,
     context: Context,
     activity: ComponentActivity?,
-    view: android.view.View,
+    view: View,
     lifecycleOwner: LifecycleOwner,
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
 ) {
+    val currentAspectRatio by rememberUpdatedState(uiState.videoAspectRatio)
+    val currentOnBack by rememberUpdatedState(onBack)
+
     LaunchedEffect(args) { viewModel.load(args) }
 
     LaunchedEffect(viewModel) {
@@ -70,9 +75,9 @@ internal fun PlayerRouteSideEffects(
                 is PlayerEffect.ShowToast -> {
                     Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
                 }
-                PlayerEffect.NavigateBack -> onBack()
+                PlayerEffect.NavigateBack -> currentOnBack()
                 PlayerEffect.EnterPip -> activity?.let {
-                    PipHelper.enterPip(it, uiState.videoAspectRatio)
+                    PipHelper.enterPip(it, currentAspectRatio)
                 }
                 is PlayerEffect.EpisodeChanged -> Unit
             }
@@ -84,6 +89,7 @@ internal fun PlayerRouteSideEffects(
         uiState.isPlaying,
         uiState.activeDrawer,
         uiState.isScreenLocked,
+        uiState.controlsInteractionTick,
         isScrubbing,
     ) {
         if (uiState.showControls &&
@@ -121,8 +127,7 @@ internal fun PlayerRouteSideEffects(
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, view)
         if (isLandscape && !uiState.isInPipMode) {
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
@@ -146,13 +151,14 @@ internal fun PlayerRouteSideEffects(
         onDispose {
             unregisterPip?.invoke()
             activity?.let { act ->
-                PipHelper.updatePipParams(act, autoEnter = false)
-                val lp = act.window.attributes
-                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                act.window.attributes = lp
-                WindowCompat.getInsetsController(act.window, view)
-                    .show(WindowInsetsCompat.Type.systemBars())
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                runCatching {
+                    PipHelper.updatePipParams(act, autoEnter = false)
+                    val lp = act.window.attributes
+                    lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    act.window.attributes = lp
+                    WindowCompat.getInsetsController(act.window, view).show(WindowInsetsCompat.Type.systemBars())
+                    act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
             }
         }
     }

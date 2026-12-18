@@ -10,6 +10,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.Locale
 
 /**
  * Persistent domain-scoped [CookieJar] shared across OkHttp 5, Cronet/HttpEngine, AnimaHostBridge,
@@ -44,7 +45,7 @@ class DomainCookieJar(
         val now = nowMs()
         var mutated = false
         for (cookie in cookies) {
-            val domain = cookie.domain.lowercase()
+            val domain = cookie.domain.lowercase(Locale.ROOT)
             val domainBucket = cookieStore.getOrPut(domain) { ConcurrentHashMap() }
             val key = "${cookie.name}|${cookie.path}"
             if (cookie.expiresAt <= now) {
@@ -91,7 +92,7 @@ class DomainCookieJar(
 
     fun importRawCookieHeader(rawUrl: String, rawCookieHeader: String) {
         val httpUrl = rawUrl.toHttpUrlOrNull() ?: return
-        val host = httpUrl.host.lowercase()
+        val host = httpUrl.host.lowercase(Locale.ROOT)
         val cookies = rawCookieHeader.split(';')
             .mapNotNull { part ->
                 val eq = part.indexOf('=')
@@ -119,8 +120,8 @@ class DomainCookieJar(
 
     fun setClearedUserAgent(domainOrUrl: String, userAgent: String, ttlMs: Long = DEFAULT_IMPORTED_COOKIE_TTL_MS) {
         ensureLoaded()
-        val host = domainOrUrl.toHttpUrlOrNull()?.host?.lowercase()
-            ?: domainOrUrl.trim().lowercase()
+        val host = domainOrUrl.toHttpUrlOrNull()?.host?.lowercase(Locale.ROOT)
+            ?: domainOrUrl.trim().lowercase(Locale.ROOT)
         if (host.isBlank() || userAgent.isBlank()) return
         clearedUserAgents[host] = ClearedAgentEntry(
             domain = host,
@@ -132,7 +133,7 @@ class DomainCookieJar(
 
     fun getClearedUserAgent(rawUrl: String): String? {
         ensureLoaded()
-        val host = rawUrl.toHttpUrlOrNull()?.host?.lowercase() ?: return null
+        val host = rawUrl.toHttpUrlOrNull()?.host?.lowercase(Locale.ROOT) ?: return null
         val now = nowMs()
         clearedUserAgents[host]?.let { entry ->
             if (entry.expiresAtMs > now) return entry.userAgent
@@ -145,7 +146,7 @@ class DomainCookieJar(
 
     fun clearDomain(domain: String) {
         ensureLoaded()
-        val normalized = domain.trim().lowercase()
+        val normalized = domain.trim().lowercase(Locale.ROOT)
         cookieStore.remove(normalized)
         clearedUserAgents.remove(normalized)
         schedulePersist()
@@ -180,13 +181,13 @@ class DomainCookieJar(
             val payload = json.decodeFromString(PersistedPayload.serializer(), file.readText())
             for (cookie in payload.cookies) {
                 if (cookie.expiresAt > now) {
-                    val bucket = cookieStore.getOrPut(cookie.domain.lowercase()) { ConcurrentHashMap() }
+                    val bucket = cookieStore.getOrPut(cookie.domain.lowercase(Locale.ROOT)) { ConcurrentHashMap() }
                     bucket["${cookie.name}|${cookie.path}"] = cookie
                 }
             }
             for (agent in payload.clearedAgents) {
                 if (agent.expiresAtMs > now) {
-                    clearedUserAgents[agent.domain.lowercase()] = agent
+                    clearedUserAgents[agent.domain.lowercase(Locale.ROOT)] = agent
                 }
             }
         }
@@ -251,7 +252,7 @@ class DomainCookieJar(
                 name = cookie.name,
                 value = cookie.value,
                 expiresAt = cookie.expiresAt,
-                domain = cookie.domain.lowercase(),
+                domain = cookie.domain.lowercase(Locale.ROOT),
                 path = cookie.path,
                 secure = cookie.secure,
                 httpOnly = cookie.httpOnly,

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.anima.app.core.designsystem.components.MonochromePill
 import com.anima.app.core.designsystem.components.PillTone
 import com.anima.app.core.designsystem.theme.AnimaColors
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,7 +69,7 @@ internal fun ExtensionSettingsSheetContent(
 
             sheet.fields.forEach { field ->
                 val currentValue = sheet.values[field.key].orEmpty()
-                when (field.type.lowercase()) {
+                when (field.type.lowercase(Locale.US)) {
                     "toggle" -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

@@ -23,6 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.Locale
 
 /**
  * Two-stage WebView Cloudflare solver:
@@ -51,7 +52,7 @@ class WebViewCfChallengeSolver(
     ): CfChallengeResult {
         val httpUrl = url.toHttpUrlOrNull()
             ?: return CfChallengeResult(solved = false, url = url, error = "Invalid URL: $url")
-        val domain = httpUrl.host.lowercase()
+        val domain = httpUrl.host.lowercase(Locale.ROOT)
         val mutex = domainLocks.getOrPut(domain) { Mutex() }
 
         return mutex.withLock {

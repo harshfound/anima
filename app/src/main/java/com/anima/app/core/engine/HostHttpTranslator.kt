@@ -26,6 +26,7 @@ import kotlinx.serialization.json.jsonObject
 import org.jsoup.Jsoup
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeoutException
+import java.util.Locale
 
 internal class HostHttpTranslator(
     private val httpExecutor: AnimaCronetHttpExecutor,
@@ -97,7 +98,7 @@ internal class HostHttpTranslator(
                 attrs[attr.key] = attr.value
             }
             mapOf(
-                "tag" to el.tagName().lowercase(),
+                "tag" to el.tagName().lowercase(Locale.ROOT),
                 "text" to el.text(),
                 "html" to el.html(),
                 "attrs" to attrs.toJsObject(),

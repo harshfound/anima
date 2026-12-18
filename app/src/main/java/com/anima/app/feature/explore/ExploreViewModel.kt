@@ -3,23 +3,27 @@ package com.anima.app.feature.explore
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.anima.app.core.data.CatalogRepository
-import com.anima.app.core.data.CatalogSearchFilter
+import com.anima.app.core.common.suspendRunCatching
+import com.anima.app.core.data.CatalogSearchService
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.AnimeFormat
 import com.anima.app.core.model.AnimeSeason
+import com.anima.app.core.model.CatalogSearchFilter
 import com.anima.app.core.model.CatalogSort
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Immutable
 data class ExploreFilterState(
@@ -47,19 +51,23 @@ data class ExploreUiState(
 
 @OptIn(FlowPreview::class)
 class ExploreViewModel(
-    private val catalogRepository: CatalogRepository,
+    private val catalogSearchService: CatalogSearchService,
 ) : ViewModel() {
 
     private val filterFlow = MutableStateFlow(ExploreFilterState())
+    private val retryTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val recentSearchMutex = Mutex()
     private val _state = MutableStateFlow(ExploreUiState())
     val state: StateFlow<ExploreUiState> = _state.asStateFlow()
 
     init {
         loadRecentSearches()
         viewModelScope.launch {
-            filterFlow
+            val debouncedFilters = filterFlow
                 .debounce { filter -> if (filter.query.isBlank()) 80L else 300L }
                 .distinctUntilChanged()
+            val retryFilters = retryTrigger.map { filterFlow.value }
+            merge(debouncedFilters, retryFilters)
                 .collectLatest { filter ->
                     executeSearch(filter)
                 }
@@ -84,14 +92,18 @@ class ExploreViewModel(
 
     fun removeRecentSearch(query: String) {
         viewModelScope.launch {
-            val updated = _state.value.recentSearches.filterNot { it.equals(query, ignoreCase = true) }
-            persistRecentSearches(updated)
+            recentSearchMutex.withLock {
+                val updated = _state.value.recentSearches.filterNot { it.equals(query, ignoreCase = true) }
+                persistRecentSearchesLocked(updated)
+            }
         }
     }
 
     fun clearRecentSearches() {
         viewModelScope.launch {
-            persistRecentSearches(emptyList())
+            recentSearchMutex.withLock {
+                persistRecentSearchesLocked(emptyList())
+            }
         }
     }
 
@@ -150,9 +162,7 @@ class ExploreViewModel(
     }
 
     fun retry() {
-        viewModelScope.launch {
-            executeSearch(filterFlow.value)
-        }
+        retryTrigger.tryEmit(Unit)
     }
 
     private fun updateFilter(transform: (ExploreFilterState) -> ExploreFilterState) {
@@ -165,8 +175,8 @@ class ExploreViewModel(
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         val trimmedQuery = filter.query.trim()
 
-        try {
-            val env = catalogRepository.searchAnime(
+        suspendRunCatching {
+            catalogSearchService.searchAnime(
                 filter = CatalogSearchFilter(
                     query = trimmedQuery.takeIf { it.isNotEmpty() },
                     genre = filter.genre,
@@ -177,53 +187,38 @@ class ExploreViewModel(
                     limit = 30,
                 ),
             )
+        }.onSuccess { env ->
             val list = env.data.items
             if (trimmedQuery.length >= 3 && list.isNotEmpty()) {
                 saveRecentSearch(trimmedQuery)
             }
-            _state.update {
-                it.copy(
-                    results = list,
-                    isLoading = false,
-                )
-            }
-        } catch (ce: CancellationException) {
-            if (ce !is TimeoutCancellationException) throw ce
-            _state.update {
-                it.copy(
-                    isLoading = false,
-                    errorMessage = ce.message ?: "Search timed out",
-                )
-            }
-        } catch (err: Throwable) {
-            _state.update {
-                it.copy(
-                    isLoading = false,
-                    errorMessage = err.message ?: "Search failed",
-                )
-            }
+            _state.update { it.copy(results = list, isLoading = false) }
+        }.onFailure { err ->
+            _state.update { it.copy(isLoading = false, errorMessage = err.message ?: "Search failed") }
         }
     }
 
     private fun loadRecentSearches() {
         viewModelScope.launch {
-            val list = catalogRepository.getRecentSearches()
-            _state.update { it.copy(recentSearches = list) }
+            suspendRunCatching { catalogSearchService.getRecentSearches() }
+                .onSuccess { list -> _state.update { it.copy(recentSearches = list) } }
         }
     }
 
     private fun saveRecentSearch(query: String) {
         viewModelScope.launch {
-            val current = _state.value.recentSearches
-            val updated = (listOf(query) + current.filterNot { it.equals(query, ignoreCase = true) })
-                .take(MAX_RECENT_SEARCHES)
-            persistRecentSearches(updated)
+            recentSearchMutex.withLock {
+                val current = _state.value.recentSearches
+                val updated = (listOf(query) + current.filterNot { it.equals(query, ignoreCase = true) })
+                    .take(MAX_RECENT_SEARCHES)
+                persistRecentSearchesLocked(updated)
+            }
         }
     }
 
-    private suspend fun persistRecentSearches(items: List<String>) {
+    private suspend fun persistRecentSearchesLocked(items: List<String>) {
         _state.update { it.copy(recentSearches = items) }
-        catalogRepository.saveRecentSearches(items)
+        suspendRunCatching { catalogSearchService.saveRecentSearches(items) }
     }
 
     private companion object {

@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -36,11 +35,23 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anima.app.core.datastore.DetailsBackgroundMode
-import com.anima.app.core.data.MergedEpisode
-import com.anima.app.core.data.WatchlistStatus
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.model.AudioCategory
+import com.anima.app.feature.details.components.DetailsAmbientSurface
 import com.anima.app.feature.details.components.DetailsContentBody
+import com.anima.app.feature.details.components.DetailsErrorState
+import com.anima.app.feature.details.components.DetailsLoadingState
+import com.anima.app.feature.details.components.DetailsOverlaysHost
+import com.anima.app.feature.details.components.DetailsStickyCtaBar
+import com.anima.app.feature.details.components.DetailsTopToolbar
+import com.anima.app.feature.details.components.rememberDetailsArtworkBackdrop
+import com.anima.app.feature.details.components.rememberDominantBackdropColor
+import com.anima.app.feature.details.state.DetailsCallbacks
+import com.anima.app.feature.details.state.DetailsEffect
+import com.anima.app.feature.details.state.DetailsTab
+import com.anima.app.feature.details.state.DetailsUiState
+import com.anima.app.feature.details.state.DetailsViewModel
+import com.anima.app.feature.details.state.EPISODE_PAGE_SIZE
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -72,68 +83,44 @@ fun DetailsRoute(
         }
     }
 
+    val callbacks = remember(animeId, viewModel, onBack, onNavigateToDetails, onPlayEpisode) {
+        DetailsCallbacks(
+            onBack = onBack,
+            onNavigateToDetails = onNavigateToDetails,
+            onPlayEpisode = onPlayEpisode,
+            onRetryLoad = { viewModel.load(animeId, forceRefresh = true) },
+            onToggleSynopsis = viewModel::toggleSynopsis,
+            onToggleWatchlist = viewModel::toggleWatchlist,
+            onSetWatchlistStatus = viewModel::setWatchlistStatus,
+            onSetWatchlistPickerVisible = viewModel::setWatchlistPickerVisible,
+            onSelectSeason = viewModel::selectSeason,
+            onRefreshEpisodes = viewModel::refreshEpisodes,
+            onToggleEpisodeWatched = viewModel::toggleEpisodeWatched,
+            onMarkPreviousWatched = viewModel::markPreviousEpisodesWatched,
+            onEpisodeDownloadClick = viewModel::handleEpisodeDownloadClick,
+            onDeleteEpisodeDownload = viewModel::deleteEpisodeDownload,
+            onSelectDownloadPickerCategory = viewModel::selectDownloadPickerCategory,
+            onPickDownloadCandidate = viewModel::startDownloadFromPicker,
+            onDismissDownloadPicker = viewModel::dismissEpisodeDownloadPicker,
+        )
+    }
+
     DetailsScreen(
         animeId = animeId,
         sharedKeyPrefix = sharedKeyPrefix,
         state = state,
         snackbarHostState = snackbarHostState,
-        onBack = onBack,
-        onNavigateToDetails = onNavigateToDetails,
-        onPlayEpisode = onPlayEpisode,
-        onRetryLoad = { viewModel.load(animeId, forceRefresh = true) },
-        onToggleSynopsis = viewModel::toggleSynopsis,
-        onToggleWatchlist = viewModel::toggleWatchlist,
-        onSetWatchlistStatus = viewModel::setWatchlistStatus,
-        onSetWatchlistPickerVisible = viewModel::setWatchlistPickerVisible,
-        onSelectSeason = viewModel::selectSeason,
-        onRefreshEpisodes = viewModel::refreshEpisodes,
-        onToggleEpisodeWatched = viewModel::toggleEpisodeWatched,
-        onMarkPreviousWatched = viewModel::markPreviousEpisodesWatched,
-        onEpisodeDownloadClick = viewModel::handleEpisodeDownloadClick,
-        onDeleteEpisodeDownload = viewModel::deleteEpisodeDownload,
-        onDownloadAll = viewModel::openBatchDownloadSheet,
-        onSelectDownloadPickerCategory = viewModel::selectDownloadPickerCategory,
-        onPickDownloadCandidate = viewModel::startDownloadFromPicker,
-        onDismissDownloadPicker = viewModel::dismissEpisodeDownloadPicker,
-        onStartBatchDownload = viewModel::startBatchDownload,
-        onDismissBatchDownload = viewModel::dismissBatchDownloadSheet,
+        callbacks = callbacks,
     )
 }
 
 @Composable
-fun DetailsScreen(
+internal fun DetailsScreen(
     animeId: String,
     sharedKeyPrefix: String? = null,
     state: DetailsUiState,
     snackbarHostState: SnackbarHostState,
-    onBack: () -> Unit,
-    onNavigateToDetails: (String) -> Unit,
-    onPlayEpisode: (
-        animeId: String,
-        episodeNumber: Int,
-        episodeId: String?,
-        category: AudioCategory,
-        resumePositionMs: Long?,
-        forceOnline: Boolean,
-        openServersSheet: Boolean,
-    ) -> Unit,
-    onRetryLoad: () -> Unit,
-    onToggleSynopsis: () -> Unit,
-    onToggleWatchlist: () -> Unit,
-    onSetWatchlistStatus: (WatchlistStatus?) -> Unit,
-    onSetWatchlistPickerVisible: (Boolean) -> Unit,
-    onSelectSeason: (String) -> Unit,
-    onRefreshEpisodes: () -> Unit,
-    onToggleEpisodeWatched: (MergedEpisode) -> Unit,
-    onMarkPreviousWatched: (MergedEpisode) -> Unit,
-    onEpisodeDownloadClick: (MergedEpisode) -> Unit,
-    onDeleteEpisodeDownload: (Int) -> Unit,
-    onDownloadAll: () -> Unit,
-    onSelectDownloadPickerCategory: (AudioCategory?) -> Unit,
-    onPickDownloadCandidate: (DownloadStreamCandidate) -> Unit,
-    onDismissDownloadPicker: () -> Unit,
-    onStartBatchDownload: (AudioCategory, String, List<MergedEpisode>) -> Unit,
-    onDismissBatchDownload: () -> Unit,
+    callbacks: DetailsCallbacks,
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -142,11 +129,13 @@ fun DetailsScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun ensureNotifPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    val ensureNotifPermission = remember(context, permissionLauncher) {
+        {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
@@ -165,13 +154,10 @@ fun DetailsScreen(
     val screenWidthDp = with(density) { containerSize.width.toDp().value }
     val screenHeightDp = with(density) { containerSize.height.toDp() }
     val isLandscape = screenWidthDp > screenHeightDp.value
-    val usableBanner = remember(state.detail?.banner) {
-        state.detail?.banner?.takeIf { !it.contains("/anime/banner/", ignoreCase = true) }
-    }
-    val heroArtworkUrl = if (isLandscape) {
-        usableBanner ?: state.detail?.poster ?: state.detail?.banner
-    } else {
-        state.detail?.poster ?: usableBanner ?: state.detail?.banner
+    val heroArtworkUrl = remember(state.detail?.banner, state.detail?.poster, isLandscape) {
+        val usableBanner = state.detail?.banner?.takeIf { !it.contains("/anime/banner/", ignoreCase = true) }
+        if (isLandscape) usableBanner ?: state.detail?.poster ?: state.detail?.banner
+        else state.detail?.poster ?: usableBanner ?: state.detail?.banner
     }
 
     val backgroundMode = state.backgroundMode
@@ -186,20 +172,20 @@ fun DetailsScreen(
     )
 
     val statusBarPx = with(density) { statusBarTop.toPx() }
-    val isHeroCollapsed = remember {
+    val isHeroCollapsed = remember(statusBarPx) {
         derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) {
-                true
-            } else {
+            if (listState.firstVisibleItemIndex > 0) true
+            else {
                 val threshold = if (heroHeightPx > 0) (heroHeightPx - statusBarPx - 56f).coerceAtLeast(180f) else 380f
                 listState.firstVisibleItemScrollOffset >= threshold
             }
         }
     }
+    val showStickyBar = remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 520 }
+    }
     val backdropParallaxPx = remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset * 0.35f else 0f
-        }
+        derivedStateOf { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset * 0.35f else 0f }
     }
 
     val allEpisodes = state.episodes
@@ -226,95 +212,67 @@ fun DetailsScreen(
     ) {
         when {
             state.isLoadingDetail && state.detail == null -> DetailsLoadingState()
-            state.detail == null && state.errorMessage != null -> DetailsErrorState(state.errorMessage, onRetryLoad)
+            state.detail == null && state.errorMessage != null -> DetailsErrorState(state.errorMessage, callbacks.onRetryLoad)
             state.detail != null -> {
                 val detail = state.detail
                 val safeRangeIndex = selectedRangeIndex.coerceIn(0, (rangeChunks.size - 1).coerceAtLeast(0))
                 val hasRecs = detail.recommendations.isNotEmpty()
                 val currentTab = if (!hasRecs && activeTab == DetailsTab.MORE_LIKE_THIS) DetailsTab.EPISODES else activeTab
-
                 val playbackAnimeId = state.activePlaybackAnimeId
                 val ctaEpNum = primaryEpisode?.number ?: state.watchHistory?.episodeNumber ?: 1
-                val triggerPrimaryPlay = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val resumePos = when {
-                        primaryEpisode != null && primaryEpisode.watchPositionMs > 0L -> primaryEpisode.watchPositionMs
-                        state.watchHistory?.episodeNumber == ctaEpNum -> state.watchHistory.positionMs.takeIf { it > 0L }
-                        else -> null
+                val triggerPrimaryPlay = remember(playbackAnimeId, ctaEpNum, primaryEpisode, state.watchHistory, state.preferredCategory) {
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val resumePos = when {
+                            primaryEpisode != null && primaryEpisode.watchPositionMs > 0L -> primaryEpisode.watchPositionMs
+                            state.watchHistory?.episodeNumber == ctaEpNum -> state.watchHistory.positionMs.takeIf { it > 0L }
+                            else -> null
+                        }
+                        callbacks.onPlayEpisode(playbackAnimeId, ctaEpNum, primaryEpisode?.id, state.preferredCategory, resumePos, false, false)
                     }
-                    onPlayEpisode(playbackAnimeId, ctaEpNum, primaryEpisode?.id, state.preferredCategory, resumePos, false, false)
                 }
 
                 DetailsContentBody(
-                    animeId = animeId,
-                    detail = detail,
-                    state = state,
-                    listState = listState,
-                    navBarBottom = navBarBottom,
-                    primaryEpisodeNumber = ctaEpNum,
-                    hasWatchHistory = state.watchHistory != null,
-                    atmosphericTint = atmosphericTint,
-                    currentTab = currentTab,
-                    hasRecommendations = hasRecs,
-                    rangeChunks = rangeChunks,
-                    safeRangeIndex = safeRangeIndex,
-                    sortDescending = sortDescending,
-                    compactGridMode = compactGridMode,
-                    showSortMenu = showSortMenu,
-                    backdropParallaxProvider = { backdropParallaxPx.value },
-                    context = context,
-                    onHeroHeightMeasured = { h -> heroHeightPx = h },
+                    animeId = animeId, detail = detail, state = state, listState = listState,
+                    navBarBottom = navBarBottom, primaryEpisodeNumber = ctaEpNum,
+                    hasWatchHistory = state.watchHistory != null, atmosphericTint = atmosphericTint,
+                    currentTab = currentTab, hasRecommendations = hasRecs,
+                    rangeChunks = rangeChunks, safeRangeIndex = safeRangeIndex,
+                    sortDescending = sortDescending, compactGridMode = compactGridMode, showSortMenu = showSortMenu,
+                    backdropParallaxProvider = { backdropParallaxPx.value }, context = context,
+                    callbacks = callbacks,
+                    onHeroHeightMeasured = { heroHeightPx = it },
                     onPrimaryPlayClick = triggerPrimaryPlay,
                     onSelectTab = { activeTab = it },
-                    onToggleSynopsis = onToggleSynopsis,
-                    onToggleWatchlist = onToggleWatchlist,
-                    onSetWatchlistPickerVisible = onSetWatchlistPickerVisible,
                     onOpenTrailer = { url -> runCatching { uriHandler.openUri(url) } },
                     onOpenMoreDetails = { showMoreDetailsSheet = true },
-                    onSelectSeason = onSelectSeason,
                     onOpenSeasonPicker = { showSeasonsSheet = true },
                     onDismissSortMenu = { showSortMenu = false },
                     onOpenSortMenu = { showSortMenu = true },
                     onSelectSortOrder = { desc -> sortDescending = desc; showSortMenu = false },
                     onToggleGridMode = { compactGridMode = !compactGridMode; showSortMenu = false },
-                    onRefreshEpisodes = { showSortMenu = false; onRefreshEpisodes() },
-                    onDownloadAll = onDownloadAll,
-                    onPlayEpisode = onPlayEpisode,
-                    onEpisodeDownloadClick = onEpisodeDownloadClick,
-                    onDeleteEpisodeDownload = onDeleteEpisodeDownload,
-                    onToggleEpisodeWatched = onToggleEpisodeWatched,
-                    onMarkPreviousWatched = onMarkPreviousWatched,
-                    onNavigateToDetails = onNavigateToDetails,
-                    onEnsureNotificationPermission = ::ensureNotifPermission,
+                    onEnsureNotificationPermission = ensureNotifPermission,
                 )
 
-                val showStickyBar = remember {
-                    derivedStateOf {
-                        listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 520
-                    }
-                }
                 DetailsStickyCtaBar(
-                    visible = showStickyBar.value,
+                    visibleProvider = { showStickyBar.value },
                     episodeNumber = ctaEpNum,
                     hasWatchHistory = state.watchHistory != null,
                     isSaved = state.watchlistStatus != null,
                     onPlayClick = triggerPrimaryPlay,
-                    onBookmarkClick = onToggleWatchlist,
-                    onDownloadAllClick = { ensureNotifPermission(); onDownloadAll() },
+                    onBookmarkClick = callbacks.onToggleWatchlist,
                 )
             }
         }
 
         DetailsTopToolbar(
-            statusBarTop = statusBarTop,
-            screenHeight = screenHeightDp,
-            title = state.displayTopBarTitle,
-            logoUrl = state.detail?.logoUrl,
-            isHeroCollapsed = isHeroCollapsed.value,
+            statusBarTop = statusBarTop, screenHeight = screenHeightDp,
+            title = state.displayTopBarTitle, logoUrl = state.detail?.logoUrl,
+            isHeroCollapsedProvider = { isHeroCollapsed.value },
             cinematicBackdrop = cinematicBackdrop,
             useCinematicHeader = backgroundMode == DetailsBackgroundMode.CINEMATIC && cinematicBackdrop != null,
             headerBackgroundColor = if (backgroundMode == DetailsBackgroundMode.DOMINANT_COLOR) atmosphericTint else AnimaColors.Background,
-            onBack = onBack,
+            onBack = callbacks.onBack,
         )
 
         SnackbarHost(
@@ -323,38 +281,15 @@ fun DetailsScreen(
         )
     }
 
-    DetailsOverlaysCoordinator(
-        state = state,
-        cinematicBackdrop = cinematicBackdrop,
-        dominantTint = atmosphericTint,
-        hasHeroArtwork = !heroArtworkUrl.isNullOrBlank(),
-        showSeasonsSheet = showSeasonsSheet,
-        showMoreDetailsSheet = showMoreDetailsSheet,
-        rangeChunks = rangeChunks,
-        selectedRangeIndex = selectedRangeIndex,
+    DetailsOverlaysHost(
+        state = state, cinematicBackdrop = cinematicBackdrop, dominantTint = atmosphericTint,
+        hasHeroArtwork = !heroArtworkUrl.isNullOrBlank(), showSeasonsSheet = showSeasonsSheet,
+        showMoreDetailsSheet = showMoreDetailsSheet, rangeChunks = rangeChunks, selectedRangeIndex = selectedRangeIndex,
+        callbacks = callbacks,
         onSelectRange = { idx -> selectedRangeIndex = idx; showSeasonsSheet = false },
         onDismissSeasonsSheet = { showSeasonsSheet = false },
         onDismissMoreDetailsSheet = { showMoreDetailsSheet = false },
-        onSelectSeason = onSelectSeason,
-        onNavigateToDetails = onNavigateToDetails,
         onOpenUri = { url -> runCatching { uriHandler.openUri(url) } },
-        onPlayEpisode = { _, ep ->
-            onPlayEpisode(
-                state.activePlaybackAnimeId,
-                ep.number,
-                ep.id,
-                state.preferredCategory,
-                ep.watchPositionMs.takeIf { it > 0L },
-                false,
-                false,
-            )
-        },
-        onSelectDownloadPickerCategory = onSelectDownloadPickerCategory,
-        onPickDownloadCandidate = { candidate -> ensureNotifPermission(); onPickDownloadCandidate(candidate) },
-        onDismissDownloadPicker = onDismissDownloadPicker,
-        onStartBatchDownload = { cat, qual, eps -> ensureNotifPermission(); onStartBatchDownload(cat, qual, eps) },
-        onDismissBatchDownload = onDismissBatchDownload,
-        onSetWatchlistStatus = onSetWatchlistStatus,
-        onSetWatchlistPickerVisible = onSetWatchlistPickerVisible,
+        onEnsureNotificationPermission = ensureNotifPermission,
     )
 }

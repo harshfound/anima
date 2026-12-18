@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.anima.app.R
+import com.anima.app.core.designsystem.components.AnimaIcons
 import com.anima.app.core.designsystem.components.MonochromePill
 import com.anima.app.core.designsystem.components.PillTone
 import com.anima.app.core.designsystem.theme.AnimaColors
@@ -73,7 +73,7 @@ internal fun ExploreSearchBarRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_search),
+                painter = painterResource(AnimaIcons.Search),
                 contentDescription = null,
                 tint = AnimaColors.TextMuted,
                 modifier = Modifier.size(18.dp),
@@ -108,7 +108,7 @@ internal fun ExploreSearchBarRow(
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_close),
+                        painter = painterResource(AnimaIcons.Close),
                         contentDescription = "Clear search",
                         tint = AnimaColors.TextSecondary,
                         modifier = Modifier.size(16.dp),
@@ -133,7 +133,7 @@ internal fun ExploreSearchBarRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_filter),
+                    painter = painterResource(AnimaIcons.Filter),
                     contentDescription = "Filters",
                     tint = if (active) AnimaColors.OnPrimary else AnimaColors.TextPrimary,
                     modifier = Modifier.size(16.dp),
@@ -239,7 +239,7 @@ internal fun ExploreRecentSearchesSection(
                 MonochromePill(
                     text = term,
                     tone = PillTone.Neutral,
-                    leadingIcon = painterResource(R.drawable.ic_history),
+                    leadingIcon = painterResource(AnimaIcons.History),
                     onClick = { onApplyRecentSearch(term) },
                 )
             }

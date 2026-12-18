@@ -41,7 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anima.app.core.data.MergedEpisode
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.feature.player.state.PlayerUiState
 
 private val PortraitCanvasBg = Color(0xFF000000)
@@ -51,12 +51,9 @@ internal fun PlayerPortraitFeed(
     uiState: PlayerUiState,
     onOpenServers: () -> Unit,
     onQuickToggleCategory: () -> Unit,
-    onOpenAudioSubs: () -> Unit,
     onDownloadClick: () -> Unit,
     onToggleBookmark: () -> Unit,
-    onOpenExternalPlayer: () -> Unit,
     onShareClick: () -> Unit,
-    onToggleAutoNext: () -> Unit,
     onSelectRange: (Int) -> Unit,
     onSelectEpisode: (MergedEpisode) -> Unit,
     onSwitchRelatedAnime: (String) -> Unit,
@@ -133,10 +130,8 @@ internal fun PlayerPortraitFeed(
                 PortraitActionStrip(
                     uiState = uiState,
                     onQuickToggleCategory = onQuickToggleCategory,
-                    onOpenAudioSubs = onOpenAudioSubs,
                     onDownloadClick = onDownloadClick,
                     onToggleBookmark = onToggleBookmark,
-                    onToggleAutoNext = onToggleAutoNext,
                     onShareClick = onShareClick,
                 )
             }
@@ -146,10 +141,7 @@ internal fun PlayerPortraitFeed(
             item(key = "watch_order_hdr", contentType = "section_hdr") {
                 Text(
                     text = "Watch Order & Related",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 16.dp).padding(top = 20.dp, bottom = 8.dp),
                 )
@@ -167,10 +159,7 @@ internal fun PlayerPortraitFeed(
                         .padding(horizontal = 16.dp)
                         .padding(top = 20.dp),
                 ) {
-                    EpisodesHeaderRow(
-                        uiState = uiState,
-                        onSwitchSeason = onSwitchRelatedAnime,
-                    )
+                    EpisodesHeaderRow(uiState = uiState, onSwitchSeason = onSwitchRelatedAnime)
                 }
             }
 
@@ -181,7 +170,7 @@ internal fun PlayerPortraitFeed(
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         modifier = Modifier.padding(top = 10.dp),
                     ) {
-                        items(uiState.episodeRanges.indices.toList(), key = { it }) { idx ->
+                        items(count = uiState.episodeRanges.size, key = { "range_$it" }) { idx ->
                             val r = uiState.episodeRanges[idx]
                             val selected = idx == uiState.selectedEpisodeRangeIndex
                             Column(
@@ -263,20 +252,8 @@ private fun PortraitEpisodeShimmerRow() {
                 .background(brush),
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.82f)
-                    .height(14.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(brush),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.36f)
-                    .height(11.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(brush),
-            )
+            Box(modifier = Modifier.fillMaxWidth(0.82f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(brush))
+            Box(modifier = Modifier.fillMaxWidth(0.36f).height(11.dp).clip(RoundedCornerShape(4.dp)).background(brush))
         }
     }
 }

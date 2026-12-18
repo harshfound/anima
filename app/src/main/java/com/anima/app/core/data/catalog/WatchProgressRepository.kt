@@ -1,16 +1,48 @@
 package com.anima.app.core.data
 
+import androidx.compose.runtime.Immutable
 import com.anima.app.core.model.AnimeCard
 import com.anima.app.core.model.AnimeIdentity
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.CanonicalIds
+import com.anima.app.core.model.WatchlistStatus
 import kotlinx.coroutines.flow.Flow
+
+@Immutable
+data class ContinueWatchingItem(
+    val entry: WatchHistoryEntity,
+    val targetEpisodeNumber: Int = entry.episodeNumber,
+    val isUpNext: Boolean = false,
+    val backdropUrl: String? = null,
+    val episodeThumbnailUrl: String? = null,
+    val totalEpisodes: Int? = null,
+    val hasDub: Boolean = false,
+    val score: Double? = null,
+) {
+    val primaryId: String get() = entry.primaryId
+    val title: String get() = entry.title
+    val category: String get() = entry.category
+    val artworkUrl: String?
+        get() = episodeThumbnailUrl?.takeIf { it.isNotBlank() }
+            ?: backdropUrl?.takeIf { it.isNotBlank() }
+            ?: entry.posterUrl?.takeIf { it.isNotBlank() }
+    val isLandscapeArtwork: Boolean
+        get() = !episodeThumbnailUrl.isNullOrBlank() || !backdropUrl.isNullOrBlank()
+    val progressFraction: Float
+        get() = when {
+            isUpNext -> 0f
+            entry.durationMs > 0L -> (entry.positionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
+            entry.completed -> 1f
+            entry.positionMs > 0L -> 0.05f
+            else -> 0f
+        }
+}
 
 /**
  * Coordinates user watch history, watchlist state, per-anime playback preferences,
  * and provider ID mapping persistence over Room DAOs.
  */
-internal class WatchProgressRepository(
+class WatchProgressRepository(
     private val watchHistoryDao: WatchHistoryDao,
     private val watchlistDao: WatchlistDao,
     private val playbackPrefsDao: AnimePlaybackPrefsDao,

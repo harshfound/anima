@@ -1,7 +1,6 @@
 package com.anima.app.feature.extensions
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,21 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,15 +29,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anima.app.R
 import com.anima.app.core.designsystem.components.MonochromePill
 import com.anima.app.core.designsystem.components.PillTone
 import com.anima.app.core.designsystem.theme.AnimaColors
-import com.anima.app.core.designsystem.theme.animaPressScale
 import com.anima.app.core.model.ManifestAddon
 import org.koin.androidx.compose.koinViewModel
 
@@ -166,7 +154,7 @@ fun ExtensionsScreen(
                 when (activeTab) {
                     ExtensionsTab.INSTALLED -> {
                         if (state.installedExternal.isEmpty()) {
-                            item(key = "installed_empty") {
+                            item(key = "installed_empty", contentType = "empty_card") {
                                 ExtensionsEmptyStateCard(
                                     title = "No External Stream Add-ons Installed",
                                     subtitle = "Add an external repository manifest (`https://...`) to install stream add-ons.",
@@ -177,7 +165,11 @@ fun ExtensionsScreen(
                                 )
                             }
                         } else {
-                            items(state.installedExternal, key = { "ext_${it.id}" }) { item ->
+                            items(
+                                items = state.installedExternal,
+                                key = { "ext_${it.id}" },
+                                contentType = { "installed_addon" },
+                            ) { item ->
                                 InstalledExtensionCard(
                                     item = item,
                                     onToggleEnabled = { onToggleAddonEnabled(item.id, it) },
@@ -191,7 +183,7 @@ fun ExtensionsScreen(
 
                     ExtensionsTab.REPOSITORIES -> {
                         if (state.repositories.isEmpty()) {
-                            item(key = "repos_empty") {
+                            item(key = "repos_empty", contentType = "empty_card") {
                                 ExtensionsEmptyStateCard(
                                     title = "No External Repositories Added",
                                     subtitle = "Add a community repository URL or open an `anima://add-repo?url=...` link.",
@@ -201,14 +193,18 @@ fun ExtensionsScreen(
                             }
                         } else {
                             state.repositories.forEach { repo ->
-                                item(key = "repo_hdr_${repo.url}") {
+                                item(key = "repo_hdr_${repo.url}", contentType = "repo_header") {
                                     RepositoryHeaderCard(
                                         repo = repo,
                                         onRefresh = { onRefreshRepo(repo.url) },
                                         onRemove = { onRemoveRepo(repo.url) },
                                     )
                                 }
-                                items(repo.addons, key = { "repo_${repo.url}_${it.addon.id}" }) { addonItem ->
+                                items(
+                                    items = repo.addons,
+                                    key = { "repo_${repo.url}_${it.addon.id}" },
+                                    contentType = { "repo_addon" },
+                                ) { addonItem ->
                                     AvailableRepoAddonRow(
                                         item = addonItem,
                                         onInstall = { onInstallAddon(repo.url, addonItem.addon) },
@@ -219,7 +215,11 @@ fun ExtensionsScreen(
                     }
 
                     ExtensionsTab.CORE -> {
-                        items(state.coreAddons, key = { "core_${it.id}" }) { coreItem ->
+                        items(
+                            items = state.coreAddons,
+                            key = { "core_${it.id}" },
+                            contentType = { "core_addon" },
+                        ) { coreItem ->
                             CoreExtensionCard(
                                 item = coreItem,
                                 onToggleEnabled = { onToggleAddonEnabled(coreItem.id, it) },
@@ -275,53 +275,5 @@ fun ExtensionsScreen(
                 onDismiss = onDismissAddonSettings,
             )
         }
-    }
-}
-
-@Composable
-private fun ExtensionsTopBar(
-    isRefreshingAll: Boolean,
-    onBack: () -> Unit,
-    onRefreshAll: () -> Unit,
-    onOpenAddRepo: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(AnimaColors.SurfaceLow)
-                .border(1.dp, AnimaColors.HairlineBorderStrong, CircleShape)
-                .animaPressScale(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_left),
-                contentDescription = "Back",
-                tint = AnimaColors.TextPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-
-        Text("Extensions", style = MaterialTheme.typography.headlineSmall, color = AnimaColors.TextPrimary, modifier = Modifier.weight(1f))
-
-        if (isRefreshingAll) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AnimaColors.PrimaryAccent)
-        } else {
-            IconButton(onClick = onRefreshAll, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_refresh),
-                    contentDescription = "Sync repositories",
-                    tint = AnimaColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
-        MonochromePill(text = "+ Add Repo", tone = PillTone.Selected, onClick = onOpenAddRepo)
     }
 }

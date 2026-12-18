@@ -2,6 +2,7 @@ package com.anima.app.core.playback
 
 import okio.ByteString.Companion.decodeBase64
 import java.net.URLDecoder
+import java.util.Locale
 
 /**
  * Pure helper for safely identifying HTTP/HTTPS URLs and decoding RFC 2397 `data:` URIs
@@ -23,7 +24,7 @@ internal object DataUriCodec {
         if (!isDataUri(uri)) return null
         val commaIndex = uri.indexOf(',')
         if (commaIndex < 0 || commaIndex >= uri.length - 1) return ByteArray(0)
-        val meta = uri.substring(5, commaIndex).lowercase()
+        val meta = uri.substring(5, commaIndex).lowercase(Locale.ROOT)
         val payload = uri.substring(commaIndex + 1).trim()
         return runCatching {
             if (meta.contains(";base64")) {

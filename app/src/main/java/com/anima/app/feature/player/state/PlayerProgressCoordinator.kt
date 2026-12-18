@@ -1,18 +1,18 @@
 package com.anima.app.feature.player.state
 
 import co.touchlab.kermit.Logger
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.data.CanonicalIdHelper
-import com.anima.app.core.data.CatalogRepository
-import com.anima.app.core.data.MergedEpisode
 import com.anima.app.core.data.WatchHistoryEntity
+import com.anima.app.core.data.WatchProgressRepository
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.CanonicalIds
 import com.anima.app.core.model.EpisodeKind
 import com.anima.app.core.model.EpisodeRef
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.core.model.PlayCategory
 import com.anima.app.core.model.ProgressiveEvent
-import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.playback.Media3PlayerManager
 import com.anima.app.core.playback.SkipTimeMatcher
 import kotlinx.coroutines.CoroutineScope
@@ -24,16 +24,19 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 internal class PlayerProgressCoordinator(
     private val playerManager: Media3PlayerManager,
-    private val catalogRepository: CatalogRepository,
+    private val watchProgressRepository: WatchProgressRepository,
     private val addonRepository: AddonRepository,
     private val applicationScope: CoroutineScope,
 ) {
     private val log = Logger.withTag("PlayerProgress")
+    private val historySaveMutex = Mutex()
 
     var lastSavedPositionMs: Long = -1L
     var prefetchedNextEpNumber: Int? = null
@@ -118,7 +121,7 @@ internal class PlayerProgressCoordinator(
     ) {
         scope.launch(Dispatchers.IO) {
             suspendRunCatching {
-                catalogRepository.saveAnimePlaybackPrefs(
+                watchProgressRepository.saveAnimePlaybackPrefs(
                     ids = ids,
                     addonId = addonId,
                     server = server,
@@ -150,7 +153,7 @@ internal class PlayerProgressCoordinator(
 
         val meta = resolvedMeta ?: return
         val ids = resolvedIds ?: CanonicalIdHelper.canonicalize(meta.id)
-        val identity = catalogRepository.buildAnimeIdentity(meta, ids)
+        val identity = watchProgressRepository.buildAnimeIdentity(meta, ids)
         val nextRef = cachedEpisodes.firstOrNull { it.number == nextNum }?.toEpisodeRef()
             ?: EpisodeRef(number = nextNum, absoluteNumber = nextNum, kind = EpisodeKind.REGULAR)
 
@@ -184,28 +187,30 @@ internal class PlayerProgressCoordinator(
             activeSkip = state.activeSkip,
             markCompleted = markCompleted,
         )
-        suspendRunCatching {
-            catalogRepository.upsertWatchProgress(
-                WatchHistoryEntity(
-                    primaryId = ids.primary,
-                    anilistId = ids.anilist,
-                    malId = ids.mal,
-                    kitsuId = ids.kitsu,
-                    imdbId = ids.imdb,
-                    title = state.animeTitle.ifBlank { ids.primary },
-                    posterUrl = state.posterUrl,
-                    episodeNumber = state.episodeNumber,
-                    episodeTitle = state.episodeTitle,
-                    positionMs = positionMs.coerceAtLeast(0L),
-                    durationMs = durationMs.coerceAtLeast(0L),
-                    addonId = state.activeAddonId,
-                    category = state.category.wireValue,
-                    completed = completed,
-                    updatedAtEpochMs = System.currentTimeMillis(),
-                ),
-            )
-        }.onFailure { err ->
-            log.w(err) { "Failed saving WatchHistoryEntity for ${ids.primary}" }
+        historySaveMutex.withLock {
+            suspendRunCatching {
+                watchProgressRepository.upsertWatchProgress(
+                    WatchHistoryEntity(
+                        primaryId = ids.primary,
+                        anilistId = ids.anilist,
+                        malId = ids.mal,
+                        kitsuId = ids.kitsu,
+                        imdbId = ids.imdb,
+                        title = state.animeTitle.ifBlank { ids.primary },
+                        posterUrl = state.posterUrl,
+                        episodeNumber = state.episodeNumber,
+                        episodeTitle = state.episodeTitle,
+                        positionMs = positionMs.coerceAtLeast(0L),
+                        durationMs = durationMs.coerceAtLeast(0L),
+                        addonId = state.activeAddonId,
+                        category = state.category.wireValue,
+                        completed = completed,
+                        updatedAtEpochMs = System.currentTimeMillis(),
+                    ),
+                )
+            }.onFailure { err ->
+                log.w(err) { "Failed saving WatchHistoryEntity for ${ids.primary}" }
+            }
         }
     }
 }

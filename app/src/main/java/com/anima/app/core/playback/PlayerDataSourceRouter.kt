@@ -23,6 +23,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import com.anima.app.core.subtitle.AssFontPrefetcher
 import com.anima.app.core.subtitle.SubtitleFontResources
+import java.util.Locale
 
 /**
  * Isolated Media3 [DataSource.Factory] router and subtitle/font HTTP helper.
@@ -84,8 +85,8 @@ internal class PlayerDataSourceRouter(
             override fun open(dataSpec: DataSpec): Long {
                 val uri = dataSpec.uri
                 val uriStr = uri.toString()
-                val scheme = uri.scheme?.lowercase()
-                val host = uri.host?.lowercase()
+                val scheme = uri.scheme?.lowercase(Locale.ROOT)
+                val host = uri.host?.lowercase(Locale.ROOT)
                 val factory = when {
                     scheme == "file" || scheme == "content" || scheme == "android.resource" || scheme == "data" ->
                         localFileFactory

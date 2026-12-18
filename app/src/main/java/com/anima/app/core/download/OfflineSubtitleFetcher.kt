@@ -2,6 +2,7 @@ package com.anima.app.core.download
 
 import android.content.Context
 import androidx.core.net.toUri
+import com.anima.app.core.common.sanitizeId
 import com.anima.app.core.model.LocalSubtitleAsset
 import com.anima.app.core.model.SubtitleFormat
 import com.anima.app.core.model.SubtitleTrack
@@ -100,7 +101,7 @@ internal class OfflineSubtitleFetcher(
             if (!trimmedFont.startsWith("http://") && !trimmedFont.startsWith("https://")) return@forEach
             val fontName = trimmedFont.toUri().lastPathSegment
                 ?.takeIf { it.isNotBlank() }
-                ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                ?.sanitizeId()
                 ?: "font_${trimmedFont.hashCode().toUInt()}.ttf"
             val offlineFont = File(fontsDir, fontName)
             if (offlineFont.isFile && offlineFont.length() > 0L) return@forEach

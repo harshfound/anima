@@ -30,3 +30,17 @@ data class LocalSubtitleAsset(
     val localPath: String,
     val originalUrl: String = "",
 )
+
+@Serializable
+data class Mp4ChunkState(
+    val id: Int,
+    val startByte: Long,
+    var currentByte: Long,
+    val endByte: Long,
+)
+
+data class Mp4ProbeResult(
+    val totalBytes: Long,
+    val supportsByteRanges: Boolean,
+    val contentType: String?,
+)

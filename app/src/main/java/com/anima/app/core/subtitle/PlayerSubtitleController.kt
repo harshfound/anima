@@ -1,7 +1,6 @@
 package com.anima.app.core.subtitle
 
 import androidx.annotation.OptIn
-import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.TrackSelectionOverride
@@ -12,23 +11,18 @@ import com.anima.app.core.model.AssOverrideMode
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleStyleConfig
 import com.anima.app.core.model.SubtitleTrack
-import io.github.peerless2012.ass.media.AssHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import com.anima.app.core.playback.Media3PlaybackSnapshot
 import com.anima.app.core.playback.PlayerDataSourceRouter
 import com.anima.app.core.playback.PlayerTrackDefaults
-import com.anima.app.core.playback.StreamSelector
 import com.anima.app.core.playback.SubtitleOption
+import io.github.peerless2012.ass.media.AssHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
- * Manages subtitle configuration building, track selection, ASS libass rendering state,
- * style/delay updates, local subtitle attachment, and dead-track probe failover.
+ * Manages subtitle track selection, ASS libass rendering state, style/delay updates,
+ * local subtitle attachment, and delegates configuration/probe failover to [SubtitleTrackConfigurator].
  */
 @OptIn(UnstableApi::class)
 internal class PlayerSubtitleController(
@@ -41,12 +35,39 @@ internal class PlayerSubtitleController(
     private val onRequestPrepareSource: (StreamSource, Long) -> Unit,
 ) {
     private val log = Logger.withTag("PlayerSubtitleController")
+    private val configurator = SubtitleTrackConfigurator(
+        dataSourceRouter = dataSourceRouter,
+        assHandler = assHandler,
+        snapshot = snapshot,
+        managerScope = managerScope,
+        isReleased = isReleased,
+        getCurrentPositionMs = getCurrentPositionMs,
+        onRequestPrepareSource = onRequestPrepareSource,
+    )
 
     var externalSubtitles: List<SubtitleTrack> = emptyList()
-    var rankedExternalSubtitles: List<SubtitleTrack> = emptyList()
-    var selectedExternalSubtitleOverride: SubtitleTrack? = null
-    val failedSubtitleUrls = hashSetOf<String>()
-    val verifiedSubtitleUrls = hashSetOf<String>()
+
+    var rankedExternalSubtitles: List<SubtitleTrack>
+        get() = configurator.rankedExternalSubtitles
+        set(value) { configurator.rankedExternalSubtitles = value }
+
+    var selectedExternalSubtitleOverride: SubtitleTrack?
+        get() = configurator.selectedExternalSubtitleOverride
+        set(value) { configurator.selectedExternalSubtitleOverride = value }
+
+    val failedSubtitleUrls: MutableSet<String>
+        get() = configurator.failedSubtitleUrls
+
+    val verifiedSubtitleUrls: MutableSet<String>
+        get() = configurator.verifiedSubtitleUrls
+
+    var currentPreparedSubConfigsCount: Int
+        get() = configurator.currentPreparedSubConfigsCount
+        set(value) { configurator.currentPreparedSubConfigsCount = value }
+
+    var currentSubtitleTrackMeta: Map<String, SubtitleTrack>
+        get() = configurator.currentSubtitleTrackMeta
+        set(value) { configurator.currentSubtitleTrackMeta = value }
 
     var activePreferredSubLang: String = "en"
     var activeIsDubMode: Boolean = false
@@ -57,10 +78,6 @@ internal class PlayerSubtitleController(
     var activeSubtitleScale: Float = 1.0f
     var activeSubtitleStyle: SubtitleStyleConfig = SubtitleStyleConfig()
     var hasSelectedInitialSubtitle: Boolean = false
-    var currentPreparedSubConfigsCount: Int = 0
-    var currentSubtitleTrackMeta: Map<String, SubtitleTrack> = emptyMap()
-
-    private var subtitleVerifyJob: Job? = null
 
     fun effectiveLibassEnabled(): Boolean =
         preferLibassSubtitles && !forceDisableGlAssFallback
@@ -73,7 +90,7 @@ internal class PlayerSubtitleController(
         subtitlesDisabledByUser: Boolean,
         subtitleStyle: SubtitleStyleConfig,
     ) {
-        subtitleVerifyJob?.cancel()
+        configurator.reset()
         preferLibassSubtitles = preferLibass
         activePreferredSubLang = preferredSubLang.trim().ifBlank { "en" }
         activeSubtitleStyle = subtitleStyle
@@ -81,15 +98,11 @@ internal class PlayerSubtitleController(
         activeIsDubMode = isDubMode
         userExplicitlyDisabledSubtitles = subtitlesDisabledByUser
         externalSubtitles = subtitles
-        rankedExternalSubtitles = emptyList()
-        selectedExternalSubtitleOverride = null
-        failedSubtitleUrls.clear()
-        verifiedSubtitleUrls.clear()
         hasSelectedInitialSubtitle = false
     }
 
     fun cancelVerification() {
-        subtitleVerifyJob?.cancel()
+        configurator.cancelVerification()
     }
 
     fun resetAssRendererState() {
@@ -264,112 +277,15 @@ internal class PlayerSubtitleController(
     fun buildSubtitleConfigurations(
         source: StreamSource,
         subtitles: List<SubtitleTrack>,
-    ): Pair<List<MediaItem.SubtitleConfiguration>, Boolean> {
-        val rankedSubtitles = SubtitleEngine.rankAndDeduplicate(
-            tracks = subtitles,
-            preferredLanguage = activePreferredSubLang,
-            activeStreamId = source.streamId.takeIf { it.isNotBlank() },
-            isDubMode = activeIsDubMode,
+    ): Pair<List<MediaItem.SubtitleConfiguration>, Boolean> =
+        configurator.buildSubtitleConfigurations(
+            source = source,
+            subtitles = subtitles,
+            activePreferredSubLang = activePreferredSubLang,
+            activeIsDubMode = activeIsDubMode,
             preferLibass = effectiveLibassEnabled(),
-            activeAddonId = source.addonId,
+            userExplicitlyDisabledSubtitles = userExplicitlyDisabledSubtitles,
+            activeSubtitleStyle = activeSubtitleStyle,
+            onResetInitialSubtitleSelection = { hasSelectedInitialSubtitle = false },
         )
-        rankedExternalSubtitles = rankedSubtitles
-
-        val hardsubOff = SubtitleEngine.shouldAutoDisableSoftSubtitles(source, activePreferredSubLang)
-        val disableText = userExplicitlyDisabledSubtitles || hardsubOff
-        val dubForcedMatch = rankedSubtitles.firstOrNull {
-            SubtitleEngine.languagesMatch(it.language, activePreferredSubLang) &&
-                (it.isForced || it.label.contains("sign", ignoreCase = true) || it.label.contains("song", ignoreCase = true))
-        }
-        val dubAutoOff = activeIsDubMode &&
-            !activeSubtitleStyle.subtitlesOnDub &&
-            selectedExternalSubtitleOverride == null &&
-            dubForcedMatch == null
-
-        val activeTrack: SubtitleTrack? = when {
-            disableText || dubAutoOff -> null
-            selectedExternalSubtitleOverride != null -> selectedExternalSubtitleOverride
-            activeIsDubMode && dubForcedMatch != null -> dubForcedMatch
-            else -> rankedSubtitles.firstOrNull { track ->
-                track.url !in failedSubtitleUrls &&
-                    SubtitleEngine.languagesMatch(track.language, activePreferredSubLang)
-            } ?: rankedSubtitles.firstOrNull { it.url !in failedSubtitleUrls }
-        }
-
-        if (activeTrack == null) {
-            dataSourceRouter.activeSubtitleFactoriesByUrl = emptyMap()
-            currentSubtitleTrackMeta = emptyMap()
-            currentPreparedSubConfigsCount = 0
-            return emptyList<MediaItem.SubtitleConfiguration>() to (disableText || dubAutoOff)
-        }
-
-        dataSourceRouter.prefetchSubtitleFonts(managerScope, listOf(activeTrack)) { name, bytes ->
-            assHandler.addFont(name, bytes)
-        }
-
-        val subId = "ext_active_${SubtitleEngine.normalizeLanguage(activeTrack.language)}_${activeTrack.format.name.lowercase()}"
-        val parsedUri = activeTrack.url.toUri()
-        val isLocalUri = parsedUri.scheme.equals("file", ignoreCase = true) ||
-            parsedUri.scheme.equals("content", ignoreCase = true)
-
-        dataSourceRouter.activeSubtitleFactoriesByUrl = mapOf(
-            activeTrack.url to if (isLocalUri) {
-                dataSourceRouter.localFileFactory
-            } else {
-                dataSourceRouter.buildStrictNetworkDataSourceFactory(
-                    declaredHeaders = activeTrack.headers,
-                    uri = activeTrack.url,
-                )
-            },
-        )
-        currentSubtitleTrackMeta = mapOf(subId to activeTrack)
-        currentPreparedSubConfigsCount = 1
-
-        if (!isLocalUri && activeTrack.url !in verifiedSubtitleUrls) {
-            verifyActiveExternalSubtitleAsync(track = activeTrack, source = source)
-        }
-
-        val config = MediaItem.SubtitleConfiguration.Builder(parsedUri)
-            .setId(subId)
-            .setMimeType(SubtitleEngine.toMimeType(activeTrack.format))
-            .setLanguage(SubtitleEngine.normalizeLanguage(activeTrack.language))
-            .setLabel(SubtitleEngine.formatPickerLabel(activeTrack))
-            .setSelectionFlags(if (activeTrack.isForced) C.SELECTION_FLAG_FORCED else C.SELECTION_FLAG_DEFAULT)
-            .build()
-
-        return listOf(config) to false
-    }
-
-    private fun verifyActiveExternalSubtitleAsync(
-        track: SubtitleTrack,
-        source: StreamSource,
-    ) {
-        subtitleVerifyJob?.cancel()
-        subtitleVerifyJob = managerScope.launch {
-            val ok = withContext(Dispatchers.IO) { dataSourceRouter.probeSubtitleUrl(track) }
-            if (isReleased()) return@launch
-            if (ok) {
-                verifiedSubtitleUrls += track.url
-                return@launch
-            }
-            log.w { "Subtitle probe failed for ${track.url}; checking backup preferred track" }
-            failedSubtitleUrls += track.url
-            if (selectedExternalSubtitleOverride?.url == track.url) {
-                selectedExternalSubtitleOverride = null
-            }
-            val currentActive = snapshot.value.activeStream ?: return@launch
-            if (StreamSelector.streamIdentityKey(currentActive) != StreamSelector.streamIdentityKey(source)) {
-                return@launch
-            }
-            val backup = rankedExternalSubtitles.firstOrNull { candidate ->
-                candidate.url !in failedSubtitleUrls &&
-                    SubtitleEngine.languagesMatch(candidate.language, track.language)
-            }
-            if (backup != null) {
-                selectedExternalSubtitleOverride = backup
-                hasSelectedInitialSubtitle = false
-                onRequestPrepareSource(currentActive, getCurrentPositionMs())
-            }
-        }
-    }
 }

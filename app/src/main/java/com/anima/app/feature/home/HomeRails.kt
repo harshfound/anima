@@ -1,21 +1,33 @@
 package com.anima.app.feature.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.anima.app.core.data.ContinueWatchingItem
 import com.anima.app.core.designsystem.components.ContinueWatchingCard
 import com.anima.app.core.designsystem.components.HeroSpotlightShimmer
+import com.anima.app.core.designsystem.components.MonochromePill
+import com.anima.app.core.designsystem.components.PillTone
 import com.anima.app.core.designsystem.components.PosterCard
 import com.anima.app.core.designsystem.components.PosterCardShimmer
 import com.anima.app.core.designsystem.components.SectionHeader
+import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.model.AnimeCard
 
 @Composable
@@ -127,6 +139,32 @@ internal fun LazyListScope.homeLoadingSkeletonItems(
                     PosterCardShimmer()
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun HomeErrorBanner(
+    message: String,
+    onRetry: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 24.dp, vertical = 80.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = AnimaColors.TextSecondary,
+            )
+            MonochromePill(text = "Retry", tone = PillTone.Selected, onClick = onRetry)
         }
     }
 }

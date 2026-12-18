@@ -1,19 +1,15 @@
 package com.anima.app.feature.library
 
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.anima.app.core.data.CatalogRepository
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.data.DownloadEntity
-import com.anima.app.core.data.WatchHistoryEntity
+import com.anima.app.core.data.WatchProgressRepository
 import com.anima.app.core.data.WatchlistEntity
-import com.anima.app.core.data.WatchlistStatus
 import com.anima.app.core.download.AnimaDownloadStore
-import com.anima.app.core.model.AnimeCard
-import com.anima.app.core.model.AnimeFormat
-import com.anima.app.core.model.AnimeTitles
-import com.anima.app.core.model.CanonicalIds
 import com.anima.app.core.model.DownloadStatus
+import com.anima.app.core.model.WatchlistStatus
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,53 +19,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-enum class LibraryTab(val label: String) {
-    WATCHLIST("My List"),
-    DOWNLOADS("Downloads"),
-    HISTORY("History"),
-}
-
-@Immutable
-data class DownloadedAnimeGroup(
-    val animePrimaryId: String,
-    val animeTitle: String,
-    val posterUrl: String?,
-    val totalBytes: Long,
-    val episodes: List<DownloadEntity>,
-)
-
-enum class LibrarySort(val label: String) {
-    UPDATED("Recent"),
-    TITLE("Title A–Z"),
-    SCORE("Top Score"),
-    PROGRESS("Progress"),
-}
-
-@Immutable
-data class LibraryUiState(
-    val selectedTab: LibraryTab = LibraryTab.WATCHLIST,
-    val isGridView: Boolean = true,
-    val sort: LibrarySort = LibrarySort.UPDATED,
-    val statusFilter: WatchlistStatus? = null,
-    val searchQuery: String = "",
-    val isSearchVisible: Boolean = false,
-    val watchlistEntries: List<WatchlistEntity> = emptyList(),
-    val statusCounts: Map<WatchlistStatus, Int> = emptyMap(),
-    val filteredWatchlist: List<WatchlistEntity> = emptyList(),
-    val filteredCards: List<AnimeCard> = emptyList(),
-    val tabCounts: Map<LibraryTab, Int> = emptyMap(),
-    val historyEntries: List<WatchHistoryEntity> = emptyList(),
-    val activeDownloads: List<DownloadEntity> = emptyList(),
-    val downloadedGroups: List<DownloadedAnimeGroup> = emptyList(),
-    val totalDownloadedBytes: Long = 0L,
-    val totalCompletedEpisodes: Int = 0,
-    val activeDownloadingCount: Int = 0,
-    val pausedOrFailedCount: Int = 0,
-)
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class LibraryViewModel(
-    private val catalogRepository: CatalogRepository,
+    private val watchProgressRepository: WatchProgressRepository,
     private val downloadStore: AnimaDownloadStore? = null,
 ) : ViewModel() {
 
@@ -79,6 +33,11 @@ class LibraryViewModel(
     private val statusFilter = MutableStateFlow<WatchlistStatus?>(null)
     private val searchQuery = MutableStateFlow("")
     private val isSearchVisible = MutableStateFlow(false)
+
+    private val watchlistMutexes = ConcurrentHashMap<String, Mutex>()
+    private val pendingHistoryIds = mutableSetOf<String>()
+    private var isClearingHistory = false
+    private var isClearingDownloads = false
 
     val state: StateFlow<LibraryUiState> = combine(
         combine(
@@ -91,110 +50,13 @@ class LibraryViewModel(
             LibraryFilterParams(tab, grid, sort, filter, query, searchOpen)
         },
         combine(
-            catalogRepository.observeWatchlist(),
-            catalogRepository.observeWatchHistory(),
+            watchProgressRepository.observeWatchlist(),
+            watchProgressRepository.observeWatchHistory(),
             downloadStore?.observeAll() ?: flowOf(emptyList()),
             ::Triple,
         ),
     ) { params, (watchlist, history, downloads) ->
-        val counts = LibraryTab.entries.associateWith { t ->
-            when (t) {
-                LibraryTab.WATCHLIST -> watchlist.size
-                LibraryTab.HISTORY -> history.size
-                LibraryTab.DOWNLOADS -> downloads.size
-            }
-        }
-        val statusCounts = WatchlistStatus.entries.associateWith { st ->
-            watchlist.count { WatchlistStatus.fromWire(it.status) == st }
-        }
-        val query = params.searchQuery.trim()
-
-        val filteredWatchlist = watchlist
-            .asSequence()
-            .filter { entry ->
-                params.statusFilter == null || WatchlistStatus.fromWire(entry.status) == params.statusFilter
-            }
-            .filter { entry ->
-                query.isBlank() || entry.title.contains(query, ignoreCase = true)
-            }
-            .let { seq ->
-                when (params.sort) {
-                    LibrarySort.UPDATED -> seq.sortedByDescending { it.updatedAtEpochMs }
-                    LibrarySort.TITLE -> seq.sortedBy { it.title.lowercase() }
-                    LibrarySort.SCORE -> seq.sortedByDescending { it.ratingScore ?: 0.0 }
-                    LibrarySort.PROGRESS -> seq.sortedByDescending { entry ->
-                        val total = entry.totalEpisodes?.takeIf { it > 0 } ?: 1
-                        entry.episodesWatched.toFloat() / total.toFloat()
-                    }
-                }
-            }
-            .toList()
-
-        val filteredHistory = if (query.isBlank()) {
-            history
-        } else {
-            history.filter { it.title.contains(query, ignoreCase = true) }
-        }
-
-        val matchingDownloads = if (query.isBlank()) {
-            downloads
-        } else {
-            downloads.filter {
-                it.animeTitle.contains(query, ignoreCase = true) ||
-                    (it.episodeTitle?.contains(query, ignoreCase = true) == true)
-            }
-        }
-
-        val activeDownloads = matchingDownloads.filter {
-            DownloadStatus.fromWire(it.status) != DownloadStatus.COMPLETED
-        }
-        val completedDownloads = matchingDownloads.filter {
-            DownloadStatus.fromWire(it.status) == DownloadStatus.COMPLETED
-        }
-        val completedGroups = completedDownloads
-            .groupBy { it.animePrimaryId }
-            .map { (animeId, eps) ->
-                val sortedEps = eps.sortedBy { it.episodeNumber }
-                val first = sortedEps.first()
-                DownloadedAnimeGroup(
-                    animePrimaryId = animeId,
-                    animeTitle = first.animeTitle,
-                    posterUrl = first.posterUrl,
-                    totalBytes = sortedEps.sumOf { it.bytesDownloaded },
-                    episodes = sortedEps,
-                )
-            }
-            .sortedByDescending { grp -> grp.episodes.maxOfOrNull { it.updatedAtEpochMs } ?: 0L }
-
-        val activeDownloadingCount = downloads.count {
-            val st = DownloadStatus.fromWire(it.status)
-            st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED
-        }
-        val pausedOrFailedCount = downloads.count {
-            val st = DownloadStatus.fromWire(it.status)
-            st == DownloadStatus.PAUSED || st == DownloadStatus.FAILED
-        }
-
-        LibraryUiState(
-            selectedTab = params.tab,
-            isGridView = params.isGridView,
-            sort = params.sort,
-            statusFilter = params.statusFilter,
-            searchQuery = params.searchQuery,
-            isSearchVisible = params.isSearchVisible,
-            watchlistEntries = watchlist,
-            statusCounts = statusCounts,
-            filteredWatchlist = filteredWatchlist,
-            filteredCards = filteredWatchlist.map { it.toAnimeCard() },
-            tabCounts = counts,
-            historyEntries = filteredHistory,
-            activeDownloads = activeDownloads,
-            downloadedGroups = completedGroups,
-            totalDownloadedBytes = downloads.sumOf { it.bytesDownloaded },
-            totalCompletedEpisodes = downloads.count { DownloadStatus.fromWire(it.status) == DownloadStatus.COMPLETED },
-            activeDownloadingCount = activeDownloadingCount,
-            pausedOrFailedCount = pausedOrFailedCount,
-        )
+        LibraryStateMapper.project(params, watchlist, history, downloads)
     }.flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
@@ -212,8 +74,7 @@ class LibraryViewModel(
 
     fun cycleSort() {
         val entries = LibrarySort.entries
-        val nextIdx = (entries.indexOf(sortOption.value) + 1) % entries.size
-        sortOption.value = entries[nextIdx]
+        sortOption.value = entries[(entries.indexOf(sortOption.value) + 1) % entries.size]
     }
 
     fun selectStatusFilter(status: WatchlistStatus?) {
@@ -232,49 +93,74 @@ class LibraryViewModel(
 
     fun updateWatchlistStatus(entry: WatchlistEntity, status: WatchlistStatus) {
         viewModelScope.launch {
-            catalogRepository.upsertWatchlist(
-                card = entry.toAnimeCard(),
-                status = status,
-                episodesWatched = entry.episodesWatched,
-                ratingScore = entry.ratingScore,
-            )
+            watchlistMutex(entry.primaryId).withLock {
+                val latest = latestWatchlistEntry(entry)
+                suspendRunCatching {
+                    watchProgressRepository.upsertWatchlist(
+                        card = latest.toAnimeCard(),
+                        status = status,
+                        episodesWatched = latest.episodesWatched,
+                        ratingScore = latest.ratingScore,
+                    )
+                }
+            }
         }
     }
 
     fun stepEpisodesWatched(entry: WatchlistEntity, delta: Int) {
         viewModelScope.launch {
-            val maxEp = entry.totalEpisodes?.takeIf { it > 0 } ?: 9_999
-            val nextEp = (entry.episodesWatched + delta).coerceIn(0, maxEp)
-            val currentStatus = WatchlistStatus.fromWire(entry.status)
-            val nextStatus = when {
-                entry.totalEpisodes != null && entry.totalEpisodes > 0 && nextEp >= entry.totalEpisodes -> WatchlistStatus.COMPLETED
-                currentStatus == WatchlistStatus.PLANNING && nextEp > 0 -> WatchlistStatus.WATCHING
-                else -> currentStatus
+            watchlistMutex(entry.primaryId).withLock {
+                val latest = latestWatchlistEntry(entry)
+                val maxEp = latest.totalEpisodes?.takeIf { it > 0 } ?: 9_999
+                val nextEp = (latest.episodesWatched + delta).coerceIn(0, maxEp)
+                val currentStatus = WatchlistStatus.fromWire(latest.status)
+                val nextStatus = when {
+                    latest.totalEpisodes != null && latest.totalEpisodes > 0 && nextEp >= latest.totalEpisodes ->
+                        WatchlistStatus.COMPLETED
+                    currentStatus == WatchlistStatus.PLANNING && nextEp > 0 ->
+                        WatchlistStatus.WATCHING
+                    else -> currentStatus
+                }
+                suspendRunCatching {
+                    watchProgressRepository.upsertWatchlist(
+                        card = latest.toAnimeCard(),
+                        status = nextStatus,
+                        episodesWatched = nextEp,
+                        ratingScore = latest.ratingScore,
+                    )
+                }
             }
-            catalogRepository.upsertWatchlist(
-                card = entry.toAnimeCard(),
-                status = nextStatus,
-                episodesWatched = nextEp,
-                ratingScore = entry.ratingScore,
-            )
         }
     }
 
     fun removeFromWatchlist(primaryId: String) {
         viewModelScope.launch {
-            catalogRepository.removeFromWatchlist(primaryId)
+            watchlistMutex(primaryId).withLock {
+                suspendRunCatching { watchProgressRepository.removeFromWatchlist(primaryId) }
+            }
         }
     }
 
     fun removeHistoryEntry(primaryId: String) {
+        if (!pendingHistoryIds.add(primaryId)) return
         viewModelScope.launch {
-            catalogRepository.clearWatchHistoryEntry(primaryId)
+            try {
+                suspendRunCatching { watchProgressRepository.clearWatchHistoryEntry(primaryId) }
+            } finally {
+                pendingHistoryIds.remove(primaryId)
+            }
         }
     }
 
     fun clearHistory() {
+        if (isClearingHistory) return
+        isClearingHistory = true
         viewModelScope.launch {
-            catalogRepository.clearWatchHistory()
+            try {
+                suspendRunCatching { watchProgressRepository.clearWatchHistory() }
+            } finally {
+                isClearingHistory = false
+            }
         }
     }
 
@@ -305,40 +191,20 @@ class LibraryViewModel(
     }
 
     fun clearAllDownloads() {
+        if (isClearingDownloads) return
+        isClearingDownloads = true
         viewModelScope.launch {
-            downloadStore?.clearAllDownloads()
+            try {
+                suspendRunCatching { downloadStore?.clearAllDownloads() }
+            } finally {
+                isClearingDownloads = false
+            }
         }
     }
-}
 
-private data class LibraryFilterParams(
-    val tab: LibraryTab,
-    val isGridView: Boolean,
-    val sort: LibrarySort,
-    val statusFilter: WatchlistStatus?,
-    val searchQuery: String,
-    val isSearchVisible: Boolean,
-)
+    private fun watchlistMutex(primaryId: String): Mutex =
+        watchlistMutexes.getOrPut(primaryId) { Mutex() }
 
-fun WatchlistEntity.toAnimeCard(): AnimeCard {
-    val parsedFormat = format?.let { raw ->
-        runCatching { AnimeFormat.valueOf(raw.uppercase()) }.getOrNull()
-    } ?: AnimeFormat.UNKNOWN
-    return AnimeCard(
-        id = primaryId,
-        ids = CanonicalIds(
-            primary = primaryId,
-            anilist = anilistId ?: primaryId.removePrefix("anilist:").toIntOrNull(),
-            mal = malId,
-            kitsu = kitsuId,
-            imdb = imdbId,
-        ),
-        title = title,
-        titles = AnimeTitles(primary = title),
-        poster = posterUrl,
-        banner = bannerUrl,
-        format = parsedFormat,
-        episodeCount = totalEpisodes,
-        score = ratingScore,
-    )
+    private fun latestWatchlistEntry(fallback: WatchlistEntity): WatchlistEntity =
+        state.value.watchlistEntries.firstOrNull { it.primaryId == fallback.primaryId } ?: fallback
 }

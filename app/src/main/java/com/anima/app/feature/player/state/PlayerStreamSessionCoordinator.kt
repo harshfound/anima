@@ -1,9 +1,11 @@
 package com.anima.app.feature.player.state
 
+import com.anima.app.core.common.suspendRunCatching
+import com.anima.app.core.data.AnimeDetailService
 import com.anima.app.core.data.AnimePlaybackPrefsEntity
 import com.anima.app.core.data.CanonicalIdHelper
-import com.anima.app.core.data.CatalogRepository
 import com.anima.app.core.data.WatchHistoryEntity
+import com.anima.app.core.data.WatchProgressRepository
 import com.anima.app.core.datastore.UserPreferences
 import com.anima.app.core.datastore.UserPreferencesStore
 import com.anima.app.core.download.AnimaDownloadStore
@@ -14,7 +16,6 @@ import com.anima.app.core.model.ManifestAddon
 import com.anima.app.core.model.PlayCategory
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleTrack
-import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.playback.Media3PlayerManager
 import com.anima.app.core.playback.PlayerLaunchArgs
 import com.anima.app.core.playback.SkipTimeMatcher
@@ -30,7 +31,8 @@ internal class PlayerStreamSessionCoordinator(
     private val uiState: MutableStateFlow<PlayerUiState>,
     private val playerManager: Media3PlayerManager,
     private val addonRepository: AddonRepository,
-    private val catalogRepository: CatalogRepository,
+    private val animeDetailService: AnimeDetailService,
+    private val watchProgressRepository: WatchProgressRepository,
     private val preferencesStore: UserPreferencesStore,
     private val downloadStore: AnimaDownloadStore?,
 ) {
@@ -39,7 +41,7 @@ internal class PlayerStreamSessionCoordinator(
         uiState = uiState,
         playerManager = playerManager,
         addonRepository = addonRepository,
-        catalogRepository = catalogRepository,
+        watchProgressRepository = watchProgressRepository,
         applyCategoryAndSubFilter = ::applyCategoryAndSubFilter,
         rebuildGroups = ::rebuildGroups,
     )
@@ -48,19 +50,27 @@ internal class PlayerStreamSessionCoordinator(
         args: PlayerLaunchArgs,
         overridePositionMs: Long?,
     ) {
+        val generation = ++session.loadGeneration
+        uiState.update { it.copy(isLoading = true, isResolvingStreams = true, errorMessage = null, activeSkip = null) }
+
         val seedIds = session.resolvedIds ?: CanonicalIdHelper.canonicalize(args.animeId)
         val prefs = preferencesStore.current()
+        if (generation != session.loadGeneration) return
         session.currentPrefs = prefs
-        val animePrefs = suspendRunCatching { catalogRepository.getAnimePlaybackPrefs(seedIds) }.getOrNull()
+
+        val animePrefs = suspendRunCatching { watchProgressRepository.getAnimePlaybackPrefs(seedIds) }.getOrNull()
+        if (generation != session.loadGeneration) return
         session.currentAnimePrefs = animePrefs
         session.subtitlesExplicitlyOff = animePrefs?.subtitleLang.equals("off", ignoreCase = true)
 
         val streamAddons = addonRepository.getEnabledAddons(AddonResource.STREAMS)
+        if (generation != session.loadGeneration) return
         session.addonPriorityById = streamAddons.associate { it.id to it.priority }
         session.addonById = streamAddons.associateBy { it.id }
         playerManager.updateAddonMetadata(streamAddons.associate { it.id to it.name })
 
-        val savedHistory = suspendRunCatching { catalogRepository.getWatchHistoryForAnime(seedIds) }.getOrNull()
+        val savedHistory = suspendRunCatching { watchProgressRepository.getWatchHistoryForAnime(seedIds) }.getOrNull()
+        if (generation != session.loadGeneration) return
         val resumeMs = overridePositionMs ?: args.resumePositionMs ?: run {
             if (savedHistory != null &&
                 savedHistory.episodeNumber == args.episodeNumber &&
@@ -75,9 +85,10 @@ internal class PlayerStreamSessionCoordinator(
 
         val effectiveSubLang = prepareInitialUiState(args, seedIds, prefs, animePrefs, streamAddons, savedHistory)
 
-        if (!args.forceOnline && tryLoadOfflineDownload(args, seedIds, prefs, effectiveSubLang, resumeMs)) {
+        if (!args.forceOnline && tryLoadOfflineDownload(args, seedIds, prefs, effectiveSubLang, resumeMs, generation)) {
             return
         }
+        if (generation != session.loadGeneration) return
 
         if (streamAddons.isEmpty()) {
             uiState.update {
@@ -91,18 +102,20 @@ internal class PlayerStreamSessionCoordinator(
             return
         }
 
-        hydrateDetailMetadataIfMissing(args, seedIds)
-        progressiveResolver.collectProgressiveStreams(args, seedIds, prefs, animePrefs, streamAddons, effectiveSubLang, resumeMs)
+        hydrateDetailMetadataIfMissing(args, seedIds, generation)
+        if (generation != session.loadGeneration) return
+        progressiveResolver.collectProgressiveStreams(args, seedIds, prefs, animePrefs, streamAddons, effectiveSubLang, resumeMs, generation)
     }
 
-    private suspend fun hydrateDetailMetadataIfMissing(args: PlayerLaunchArgs, seedIds: CanonicalIds) {
+    private suspend fun hydrateDetailMetadataIfMissing(args: PlayerLaunchArgs, seedIds: CanonicalIds, generation: Long) {
         if (session.resolvedMeta != null) return
         val detail = withTimeoutOrNull(4_500L) {
-            catalogRepository.observeAnimeDetail(seedIds.primary, seedIds)
+            animeDetailService.observeAnimeDetail(seedIds.primary, seedIds)
                 .filter { it.data != null }
                 .first()
                 .data
         } ?: return
+        if (generation != session.loadGeneration) return
 
         session.resolvedMeta = detail.meta
         session.resolvedIds = detail.ids
@@ -219,9 +232,11 @@ internal class PlayerStreamSessionCoordinator(
         prefs: UserPreferences,
         effectiveSubLang: String,
         resumeMs: Long,
+        generation: Long,
     ): Boolean {
         val offlinePlayback = downloadStore?.getCompletedOfflinePlayback(seedIds, args.episodeNumber, args.category)
             ?: return false
+        if (generation != session.loadGeneration) return true
         val title = uiState.value.animeTitle
         val offlineSource = playerManager.loadOfflineDownload(
             resolved = offlinePlayback,
@@ -237,13 +252,7 @@ internal class PlayerStreamSessionCoordinator(
             addonId = offlineSource.addonId,
             addonName = "Offline Download",
             isLoading = false,
-            servers = listOf(
-                ServerCardModel(
-                    stream = offlineSource,
-                    badges = listOf(StreamBadge(text = "OFFLINE", emphasized = true)),
-                    isSelected = true,
-                ),
-            ),
+            servers = listOf(ServerCardModel(stream = offlineSource, badges = listOf(StreamBadge("OFFLINE", true)), isSelected = true)),
         )
         uiState.update {
             it.copy(

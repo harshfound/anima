@@ -206,7 +206,6 @@ internal class OtaManifestStore(
         val requestBuilder = Request.Builder()
             .url(url)
             .header("X-Anima-Client", "android/1")
-            // TODO(post-release): Attach X-Anima-Integrity token from Play Integrity when enabled
             .get()
         if (!etag.isNullOrBlank()) requestBuilder.header("If-None-Match", etag)
         return runCatching {

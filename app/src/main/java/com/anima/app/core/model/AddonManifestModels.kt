@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import java.util.Locale
 
 @Serializable
 enum class AddonResource {
@@ -33,7 +34,7 @@ enum class AddonResource {
     ;
 
     val wireValue: String
-        get() = name.lowercase()
+        get() = name.lowercase(Locale.ROOT)
 }
 
 @Serializable
@@ -130,9 +131,9 @@ data class ManifestAddon(
 
     fun matchesId(canonicalId: String): Boolean {
         if (canonicalId.isBlank() || idPrefixes.isEmpty()) return false
-        val lower = canonicalId.lowercase()
+        val lower = canonicalId.lowercase(Locale.ROOT)
         return idPrefixes.any { prefix ->
-            prefix == "*" || lower.startsWith(prefix.lowercase())
+            prefix == "*" || lower.startsWith(prefix.lowercase(Locale.ROOT))
         }
     }
 }

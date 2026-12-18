@@ -6,6 +6,7 @@ import com.anima.app.core.model.SubtitleFormat
 import com.anima.app.core.model.SubtitleTrack
 import com.anima.app.core.playback.SubtitleOption
 import com.anima.app.core.playback.SubtitleTrackKind
+import java.util.Locale
 
 /**
  * Subtitle deduplication, zero-loss auto-selection ranking, language-filtered picker shaping,
@@ -75,9 +76,12 @@ object SubtitleEngine {
 
     private val NON_DIALOGUE_LABEL_REGEX =
         Regex("""\b(signs?|songs?|sdh|cc|forced|commentary)\b""", RegexOption.IGNORE_CASE)
+    private val BRACKETED_REGEX = Regex("""\[[^\]]*]""")
+    private val PAREN_REGEX = Regex("""\([^)]*\)""")
+    private val WHITESPACE_REGEX = Regex("""\s+""")
 
     fun normalizeLanguage(raw: String): String {
-        val cleaned = raw.trim().lowercase().replace('_', '-')
+        val cleaned = raw.trim().lowercase(Locale.ROOT).replace('_', '-')
         if (cleaned.isEmpty()) return "und"
         languageAliases[cleaned]?.let { return it }
         val base = cleaned.substringBefore('-')
@@ -131,7 +135,7 @@ object SubtitleEngine {
 
         val byKey = LinkedHashMap<DedupKey, SubtitleTrack>(byUrl.size)
         for (track in byUrl.values) {
-            val owner = (track.sourceAddonId ?: track.addonId).orEmpty().trim().lowercase()
+            val owner = (track.sourceAddonId ?: track.addonId).orEmpty().trim().lowercase(Locale.ROOT)
             val normLang = normalizeLanguage(track.language)
             val hostAndPath = extractHostAndPath(track.url)
             val key = DedupKey(
@@ -141,7 +145,7 @@ object SubtitleEngine {
                 formatGroup = if (track.format == SubtitleFormat.ASS || track.format == SubtitleFormat.SSA) {
                     "ass"
                 } else {
-                    track.format.name.lowercase()
+                    track.format.name.lowercase(Locale.ROOT)
                 },
                 hostAndPath = if (owner.isBlank()) hostAndPath else "",
             )
@@ -161,7 +165,7 @@ object SubtitleEngine {
                     trackQualityScore(it, activeStreamId, isDubMode, preferLibass, activeAddonId)
                 }
                 .thenBy { normalizeLanguage(it.language) }
-                .thenBy { it.label.lowercase() },
+                .thenBy { it.label.lowercase(Locale.ROOT) },
         )
     }
 
@@ -263,14 +267,14 @@ object SubtitleEngine {
 
     private fun extractHostAndPath(url: String): String {
         val noQuery = url.substringBefore('?').substringBefore('#')
-        return noQuery.substringAfter("://", noQuery).lowercase()
+        return noQuery.substringAfter("://", noQuery).lowercase(Locale.ROOT)
     }
 
     private fun normalizeLabel(label: String, lang: String): String {
-        val trimmed = label.trim().lowercase()
-            .replace(Regex("""\[[^\]]*]"""), "")
-            .replace(Regex("""\([^)]*\)"""), "")
-            .replace(Regex("""\s+"""), " ")
+        val trimmed = label.trim().lowercase(Locale.ROOT)
+            .replace(BRACKETED_REGEX, "")
+            .replace(PAREN_REGEX, "")
+            .replace(WHITESPACE_REGEX, " ")
             .trim()
         return trimmed.ifEmpty { normalizeLanguage(lang) }
     }

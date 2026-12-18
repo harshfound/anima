@@ -2,17 +2,13 @@ package com.anima.app.feature.schedule
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,132 +23,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anima.app.R
+import com.anima.app.core.common.DateFormatters
 import com.anima.app.core.designsystem.components.AnimaAsyncImage
-import com.anima.app.core.designsystem.components.SkeletonBlock
-import com.anima.app.core.designsystem.components.skeleton
+import com.anima.app.core.designsystem.components.AnimaIcons
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.designsystem.theme.animaPressScale
 import com.anima.app.core.model.ScheduleEntry
 import java.util.Locale
-
-@Composable
-internal fun ScheduleNextUpSpotlightCard(
-    entry: ScheduleEntry,
-    isBookmarked: Boolean,
-    nowEpochSec: Long,
-    use24HourTime: Boolean,
-    onClick: () -> Unit,
-    onToggleBookmark: () -> Unit,
-) {
-    val countdown = ScheduleTimeFormatter.formatCountdown(entry.airingAtUnix, nowEpochSec)
-    val timeLabel = if (use24HourTime) {
-        ScheduleTimeFormatter.formatAirTime(entry.airingAtUnix)
-    } else {
-        ScheduleTimeFormatter.formatAirTime12h(entry.airingAtUnix)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0E1412))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        AnimaColors.SemanticAiring.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.04f),
-                    ),
-                ),
-            )
-            .border(0.75.dp, AnimaColors.SemanticAiring.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
-            .animaPressScale(pressedScale = 0.985f, onClick = onClick)
-            .padding(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(AnimaColors.Surface),
-            ) {
-                AnimaAsyncImage(
-                    url = entry.anime.poster,
-                    contentDescription = entry.anime.displayTitle,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(AnimaColors.SemanticAiring),
-                    )
-                    Text(
-                        text = "AIRING NEXT · $countdown".uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = AnimaColors.SemanticAiring,
-                    )
-                }
-
-                Text(
-                    text = entry.anime.displayTitle,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = AnimaColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Text(
-                    text = "Episode ${entry.episode} · $timeLabel${entry.anime.genres.firstOrNull()?.let { " · $it" }.orEmpty()}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = AnimaColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            IconButton(onClick = onToggleBookmark, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    painter = painterResource(
-                        if (isBookmarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
-                    ),
-                    contentDescription = if (isBookmarked) "Remove from My List" else "Add to My List",
-                    tint = if (isBookmarked) AnimaColors.PrimaryAccent else AnimaColors.TextSecondary,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun ScheduleEntryRow(
@@ -165,11 +48,11 @@ internal fun ScheduleEntryRow(
 ) {
     val shape = RoundedCornerShape(14.dp)
     val isAired = entry.airingAtUnix <= nowEpochSec
-    val countdownText = ScheduleTimeFormatter.formatCountdown(entry.airingAtUnix, nowEpochSec)
+    val countdownText = DateFormatters.formatScheduleCountdown(entry.airingAtUnix, nowEpochSec)
     val timeText = if (use24HourTime) {
-        ScheduleTimeFormatter.formatAirTime(entry.airingAtUnix)
+        DateFormatters.formatAirTime(entry.airingAtUnix)
     } else {
-        ScheduleTimeFormatter.formatAirTime12h(entry.airingAtUnix)
+        DateFormatters.formatAirTime12h(entry.airingAtUnix)
     }
     val scoreText = entry.anime.score?.let { sc ->
         val norm = if (sc > 10.0) sc / 10.0 else sc
@@ -181,9 +64,10 @@ internal fun ScheduleEntryRow(
         !isAired -> Color.White.copy(alpha = 0.055f)
         else -> Color.White.copy(alpha = 0.032f)
     }
-    val cardBorder = when {
-        isBookmarked && !isAired -> AnimaColors.PrimaryAccent.copy(alpha = 0.35f)
-        else -> Color.White.copy(alpha = 0.09f)
+    val cardBorder = if (isBookmarked && !isAired) {
+        AnimaColors.PrimaryAccent.copy(alpha = 0.35f)
+    } else {
+        Color.White.copy(alpha = 0.09f)
     }
 
     Row(
@@ -198,7 +82,6 @@ internal fun ScheduleEntryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Time & Status Column
         Column(
             modifier = Modifier.width(52.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -234,7 +117,6 @@ internal fun ScheduleEntryRow(
             }
         }
 
-        // Poster Artwork
         Box(
             modifier = Modifier
                 .width(54.dp)
@@ -250,7 +132,6 @@ internal fun ScheduleEntryRow(
             )
         }
 
-        // Show Metadata
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -303,13 +184,10 @@ internal fun ScheduleEntryRow(
             }
         }
 
-        IconButton(
-            onClick = onToggleBookmark,
-            modifier = Modifier.size(48.dp),
-        ) {
+        IconButton(onClick = onToggleBookmark, modifier = Modifier.size(48.dp)) {
             Icon(
                 painter = painterResource(
-                    if (isBookmarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
+                    if (isBookmarked) AnimaIcons.BookmarkFilled else AnimaIcons.Bookmark,
                 ),
                 contentDescription = if (isBookmarked) "Remove from My List" else "Add to My List",
                 tint = if (isBookmarked) AnimaColors.PrimaryAccent else AnimaColors.TextMuted,
@@ -341,39 +219,5 @@ private fun ScheduleTagChip(
             color = color,
             maxLines = 1,
         )
-    }
-}
-
-@Composable
-internal fun ScheduleRowShimmer() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.04f))
-            .border(0.6.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SkeletonBlock(width = 42.dp, height = 14.dp, cornerRadius = 4.dp)
-            SkeletonBlock(width = 30.dp, height = 18.dp, cornerRadius = 99.dp)
-        }
-        Box(
-            modifier = Modifier
-                .width(54.dp)
-                .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(8.dp))
-                .skeleton(RoundedCornerShape(8.dp)),
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            SkeletonBlock(modifier = Modifier.fillMaxWidth(0.78f), height = 15.dp, cornerRadius = 4.dp)
-            SkeletonBlock(modifier = Modifier.fillMaxWidth(0.50f), height = 11.dp, cornerRadius = 4.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SkeletonBlock(width = 58.dp, height = 18.dp, cornerRadius = 5.dp)
-                SkeletonBlock(width = 44.dp, height = 18.dp, cornerRadius = 5.dp)
-            }
-        }
     }
 }

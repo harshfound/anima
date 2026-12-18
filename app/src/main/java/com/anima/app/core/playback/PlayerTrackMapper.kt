@@ -9,6 +9,7 @@ import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleFormat
 import com.anima.app.core.model.SubtitleTrack
 import com.anima.app.core.subtitle.SubtitleEngine
+import java.util.Locale
 
 internal data class MappedTrackOptions(
     val qualities: List<VideoQualityOption>,
@@ -75,7 +76,7 @@ internal object PlayerTrackMapper {
                             SubtitleTrack(
                                 url = optionId,
                                 language = lang,
-                                label = lang.uppercase(),
+                                label = lang.uppercase(Locale.ROOT),
                                 format = detectedFormat,
                             ),
                         )

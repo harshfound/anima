@@ -1,11 +1,11 @@
 package com.anima.app.feature.player.state
 
 import com.anima.app.core.data.AnimePlaybackPrefsEntity
-import com.anima.app.core.data.MergedEpisode
 import com.anima.app.core.datastore.UserPreferences
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.CanonicalIds
 import com.anima.app.core.model.ManifestAddon
+import com.anima.app.core.model.MergedEpisode
 import com.anima.app.core.model.SkipKind
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleTrack
@@ -31,6 +31,7 @@ internal class PlayerSessionData {
     val sessionSubtitles = mutableListOf<SubtitleTrack>()
     val sessionLoadingAddons = linkedSetOf<String>()
     var resolvedEpisodeNumberForStreams: Int = -1
+    var loadGeneration: Long = 0L
 
     fun resetAnimeMetadata(canonical: CanonicalIds) {
         resolvedMeta = null

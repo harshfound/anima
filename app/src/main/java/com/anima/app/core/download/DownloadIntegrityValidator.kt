@@ -1,6 +1,7 @@
 package com.anima.app.core.download
 
 import android.media.MediaMetadataRetriever
+import com.anima.app.core.common.Formatters
 import java.io.File
 
 sealed interface DownloadIntegrityResult {
@@ -62,7 +63,7 @@ object DownloadIntegrityValidator {
         }
         if (actualBytes < minSizeBytes) {
             return DownloadIntegrityResult.Invalid(
-                "Downloaded file too small (${OfflineDownloadHelper.formatBytes(actualBytes)}); likely stub/error",
+                "Downloaded file too small (${Formatters.formatBytes(actualBytes)}); likely stub/error",
             )
         }
 
@@ -70,7 +71,7 @@ object DownloadIntegrityValidator {
             val minAllowed = (expectedEstimatedBytes * MIN_EXPECTED_SIZE_RATIO).toLong()
             if (actualBytes < minAllowed) {
                 return DownloadIntegrityResult.Invalid(
-                    "Incomplete download (${OfflineDownloadHelper.formatBytes(actualBytes)} vs expected ~${OfflineDownloadHelper.formatBytes(expectedEstimatedBytes)})",
+                    "Incomplete download (${Formatters.formatBytes(actualBytes)} vs expected ~${Formatters.formatBytes(expectedEstimatedBytes)})",
                 )
             }
         }
@@ -111,14 +112,14 @@ object DownloadIntegrityValidator {
         }
         if (totalBytes < minSizeBytes) {
             return DownloadIntegrityResult.Invalid(
-                "Downloaded media too small (${OfflineDownloadHelper.formatBytes(totalBytes)}); aborted fake download",
+                "Downloaded media too small (${Formatters.formatBytes(totalBytes)}); aborted fake download",
             )
         }
         if (expectedEstimatedBytes != null && expectedEstimatedBytes >= 20L * 1024L * 1024L) {
             val minAllowed = (expectedEstimatedBytes * MIN_EXPECTED_SIZE_RATIO).toLong()
             if (totalBytes < minAllowed) {
                 return DownloadIntegrityResult.Invalid(
-                    "Downloaded ${OfflineDownloadHelper.formatBytes(totalBytes)} is below 25% of expected ~${OfflineDownloadHelper.formatBytes(expectedEstimatedBytes)}",
+                    "Downloaded ${Formatters.formatBytes(totalBytes)} is below 25% of expected ~${Formatters.formatBytes(expectedEstimatedBytes)}",
                 )
             }
         }

@@ -29,12 +29,57 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.anima.app.core.designsystem.components.MonochromePill
+import com.anima.app.core.designsystem.components.PillTone
+import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.model.AnimeFormat
 import com.anima.app.core.model.AnimeSeason
 import com.anima.app.core.model.CatalogSort
-import com.anima.app.core.designsystem.theme.AnimaColors
-import com.anima.app.core.designsystem.components.MonochromePill
-import com.anima.app.core.designsystem.components.PillTone
+
+internal object ExploreFilterCatalog {
+    val genres = listOf(
+        "Action",
+        "Adventure",
+        "Comedy",
+        "Drama",
+        "Fantasy",
+        "Horror",
+        "Mecha",
+        "Music",
+        "Mystery",
+        "Psychological",
+        "Romance",
+        "Sci-Fi",
+        "Slice of Life",
+        "Sports",
+        "Supernatural",
+        "Thriller",
+    )
+
+    val seasons = listOf(
+        AnimeSeason.WINTER to "Winter",
+        AnimeSeason.SPRING to "Spring",
+        AnimeSeason.SUMMER to "Summer",
+        AnimeSeason.FALL to "Fall",
+    )
+
+    val formats = listOf(
+        AnimeFormat.TV to "TV",
+        AnimeFormat.MOVIE to "Movie",
+        AnimeFormat.OVA to "OVA",
+        AnimeFormat.ONA to "ONA",
+        AnimeFormat.SPECIAL to "Special",
+    )
+
+    val years: List<Int> = (2026 downTo 1995).toList()
+
+    val sorts = listOf(
+        CatalogSort.POPULARITY to "Popular",
+        CatalogSort.TRENDING to "Trending",
+        CatalogSort.SCORE to "Top Rated",
+        CatalogSort.START_DATE to "Newest",
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -144,7 +189,11 @@ internal fun ExploreFilterSheet(
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(ExploreFilterCatalog.years, key = { "yr_$it" }) { year ->
+                    items(
+                        items = ExploreFilterCatalog.years,
+                        key = { "yr_$it" },
+                        contentType = { "year_pill" },
+                    ) { year ->
                         MonochromePill(
                             text = year.toString(),
                             tone = if (filter.year == year) PillTone.Selected else PillTone.Neutral,

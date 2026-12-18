@@ -1,10 +1,15 @@
 package com.anima.app.core.download
 
+import com.anima.app.core.common.suspendRunCatching
+import com.anima.app.core.model.Mp4ChunkState
 import com.anima.app.core.network.AnimaHttpClient
+import com.anima.app.core.playback.DataUriCodec
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -12,7 +17,6 @@ import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import com.anima.app.core.playback.DataUriCodec
 
 internal object Mp4ChunkWorker {
 
@@ -100,13 +104,17 @@ internal object Mp4ChunkWorker {
                     return@coroutineScope
                 }
             } catch (ce: CancellationException) {
-                if (unsavedBytes > 0L) runCatching { onCheckpoint() }
+                if (unsavedBytes > 0L) {
+                    withContext(NonCancellable) {
+                        suspendRunCatching { onCheckpoint() }
+                    }
+                }
                 throw ce
             } catch (e: IOException) {
                 attempt++
                 if (unsavedBytes > 0L) {
                     unsavedBytes = 0L
-                    runCatching { onCheckpoint() }
+                    suspendRunCatching { onCheckpoint() }
                 }
                 val fails = timeoutFailures.incrementAndGet()
                 if (fails > 2 && concurrencyLimit.get() > 8) {

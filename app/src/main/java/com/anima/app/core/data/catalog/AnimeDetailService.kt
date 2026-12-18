@@ -1,10 +1,14 @@
 package com.anima.app.core.data
 
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.engine.AddonRepository
 import com.anima.app.core.model.AnimeMeta
 import com.anima.app.core.model.CanonicalIds
+import com.anima.app.core.model.ComposedAnimeDetail
 import com.anima.app.core.model.DiagnosticEvent
-import com.anima.app.core.common.suspendRunCatching
+import com.anima.app.core.model.DubCatalogSnapshot
+import com.anima.app.core.model.EpisodeGuideResult
+import com.anima.app.core.model.SwrResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -23,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Coordinates anime detail SWR composition, parallel meta/guide loading, non-blocking
  * animefiller overlay, episode guide observation, and deduplicated hover/scroll prefetching.
  */
-internal class AnimeDetailService(
+class AnimeDetailService(
     private val addonRepository: AddonRepository,
     private val watchHistoryDao: WatchHistoryDao,
     private val catalogCacheDao: CatalogCacheDao,

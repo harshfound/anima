@@ -8,6 +8,7 @@ import com.anima.app.core.model.StreamPresentation
 import com.anima.app.core.model.StreamSource
 import com.anima.app.core.model.SubtitleTrack
 import kotlin.math.abs
+import java.util.Locale
 
 /**
  * Stream filtering, per-server deduplication, priority ranking, and failover selection.
@@ -62,11 +63,11 @@ object StreamSelector {
             if (cleanUrl.isEmpty() && source.inlinePlaylist.isNullOrBlank()) continue
             val normalized = if (cleanUrl == source.url) source else source.copy(url = cleanUrl)
             val key = StreamDedupKey(
-                addonId = normalized.addonId.trim().lowercase(),
-                server = normalized.server.trim().lowercase(),
+                addonId = normalized.addonId.trim().lowercase(Locale.ROOT),
+                server = normalized.server.trim().lowercase(Locale.ROOT),
                 presentation = normalized.presentation,
-                quality = normalized.quality.trim().lowercase(),
-                releaseTag = normalized.releaseTag?.trim()?.lowercase().orEmpty(),
+                quality = normalized.quality.trim().lowercase(Locale.ROOT),
+                releaseTag = normalized.releaseTag?.trim()?.lowercase(Locale.ROOT).orEmpty(),
                 category = normalized.category,
             )
             val existing = byKey[key]
@@ -87,9 +88,9 @@ object StreamSelector {
         if (deduped.isEmpty()) return emptyList()
 
         val targetHeight = parseQualityHeight(preferredQuality)
-        val prefAddon = animePrefs?.addonId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-        val prefServer = animePrefs?.server?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-        val prefPres = animePrefs?.presentation?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val prefAddon = animePrefs?.addonId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        val prefServer = animePrefs?.server?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        val prefPres = animePrefs?.presentation?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
 
         return deduped.sortedWith(
             compareByDescending<StreamSource> { animePrefMatchScore(it, prefAddon, prefServer, prefPres) }
@@ -138,9 +139,9 @@ object StreamSelector {
     }
 
     fun streamIdentityKey(source: StreamSource): String = buildString {
-        append(source.addonId.lowercase())
+        append(source.addonId.lowercase(Locale.ROOT))
         append('|')
-        append(source.server.lowercase())
+        append(source.server.lowercase(Locale.ROOT))
         append('|')
         append(source.streamId.ifBlank { source.url })
     }
@@ -148,11 +149,11 @@ object StreamSelector {
     fun buildConsumerBadges(
         source: StreamSource,
         matchingSubtitles: List<SubtitleTrack>,
-    ): List<StreamBadge> = StreamBadgeBuilder.buildConsumerBadges(source, matchingSubtitles)
+    ): List<StreamBadge> = StreamFormatting.buildConsumerBadges(source, matchingSubtitles)
 
     fun parseQualityHeight(quality: String?): Int? {
         if (quality.isNullOrBlank()) return null
-        val trimmed = quality.trim().lowercase()
+        val trimmed = quality.trim().lowercase(Locale.ROOT)
         if (trimmed == "auto" || trimmed == "default" || trimmed == "adaptive") return null
         if (trimmed == "4k" || trimmed == "uhd") return 2160
         if (trimmed == "fhd") return 1080
@@ -164,8 +165,8 @@ object StreamSelector {
 
     private fun hasJapaneseOrNonEnglishAudio(source: StreamSource): Boolean {
         val langs = buildList {
-            source.audioLangs.forEach { add(it.trim().lowercase()) }
-            source.audioTracks.forEach { add(it.language.trim().lowercase()) }
+            source.audioLangs.forEach { add(it.trim().lowercase(Locale.ROOT)) }
+            source.audioTracks.forEach { add(it.language.trim().lowercase(Locale.ROOT)) }
         }.filter { it.isNotEmpty() }
 
         if (langs.isEmpty()) return source.category != AudioCategory.DUB
@@ -177,8 +178,8 @@ object StreamSelector {
 
     private fun hasEnglishAudio(source: StreamSource): Boolean {
         val langs = buildList {
-            source.audioLangs.forEach { add(it.trim().lowercase()) }
-            source.audioTracks.forEach { add(it.language.trim().lowercase()) }
+            source.audioLangs.forEach { add(it.trim().lowercase(Locale.ROOT)) }
+            source.audioTracks.forEach { add(it.language.trim().lowercase(Locale.ROOT)) }
         }.filter { it.isNotEmpty() }
 
         if (langs.isEmpty()) return true

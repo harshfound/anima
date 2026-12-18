@@ -11,7 +11,7 @@ import com.anima.app.core.download.AnimaDownloadStore
 import com.anima.app.core.playback.AudioTrackOption
 import com.anima.app.core.playback.Media3PlayerManager
 import com.anima.app.core.playback.PlayerLaunchArgs
-import com.anima.app.core.playback.StreamLabelSanitizer
+import com.anima.app.core.playback.StreamFormatting
 import com.anima.app.core.subtitle.SubtitleEngine
 import com.anima.app.core.playback.SubtitleOption
 import com.anima.app.core.playback.VideoQualityOption
@@ -20,6 +20,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 internal class PlayerControlsDelegate(
     private val session: PlayerSessionData,
@@ -56,7 +57,7 @@ internal class PlayerControlsDelegate(
     fun selectAudioTrack(scope: CoroutineScope, option: AudioTrackOption) {
         runCatching {
             playerManager.selectAudioTrack(option)
-            val norm = option.language.trim().lowercase()
+            val norm = option.language.trim().lowercase(Locale.ROOT)
             val isEn = norm == "en" || norm == "eng" || norm.startsWith("en-")
             val isJa = norm == "ja" || norm == "jpn" || norm == "jp"
             if (isEn || isJa) {
@@ -93,8 +94,8 @@ internal class PlayerControlsDelegate(
                 ),
             )
         }
-        val cleanAddon = StreamLabelSanitizer.addonDisplayName(session.addonById[stream.addonId]?.name, stream.addonId)
-        onShowBanner("$cleanAddon · ${StreamLabelSanitizer.formatStreamTitle(stream)}")
+        val cleanAddon = StreamFormatting.addonDisplayName(session.addonById[stream.addonId]?.name, stream.addonId)
+        onShowBanner("$cleanAddon · ${StreamFormatting.formatStreamTitle(stream)}")
         val ids = session.resolvedIds ?: session.currentArgs?.let { CanonicalIdHelper.canonicalize(it.animeId) }
         if (ids != null) {
             progressCoordinator.persistPerAnimePrefs(
@@ -124,7 +125,7 @@ internal class PlayerControlsDelegate(
                 isAutoBestStream = true,
             )
         }
-        onShowBanner("Auto-Best: ${StreamLabelSanitizer.formatStreamTitle(topStream)}")
+        onShowBanner("Auto-Best: ${StreamFormatting.formatStreamTitle(topStream)}")
     }
 
     fun switchCategory(scope: CoroutineScope, newCategory: PlayCategory) {

@@ -1,5 +1,7 @@
 package com.anima.app.feature.player.state
 
+import com.anima.app.core.common.Formatters
+import com.anima.app.core.common.suspendRunCatching
 import com.anima.app.core.model.StreamFormat
 import com.anima.app.core.model.StreamSource
 import kotlinx.coroutines.CancellationException
@@ -11,16 +13,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.Locale
+import okhttp3.Response
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.roundToInt
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToLong
 
 sealed interface StreamSizeState {
@@ -47,17 +54,12 @@ internal class StreamSizeProber(
         if (streams.isEmpty()) return
         probeJob?.cancel()
         probeJob = scope.launch(Dispatchers.IO) {
-            val toProbe = streams.distinctBy { it.url }.filter { url ->
-                val cached = cache[url.url]
-                cached == null
-            }
+            val toProbe = streams.distinctBy { it.url }.filter { cache[it.url] == null }
             if (toProbe.isEmpty()) {
                 publishCacheSnapshot()
                 return@launch
             }
-            toProbe.forEach { stream ->
-                cache.putIfAbsent(stream.url, StreamSizeState.Probing)
-            }
+            toProbe.forEach { cache.putIfAbsent(it.url, StreamSizeState.Probing) }
             publishCacheSnapshot()
 
             toProbe.forEach { stream ->
@@ -88,7 +90,7 @@ internal class StreamSizeProber(
         val durationSec = (episodeDurationMs / 1000.0).takeIf { it > 60.0 } ?: 1440.0
         val estimatedBytes = ((bitrateBitsPerSec / 8.0) * durationSec).roundToLong()
         if (estimatedBytes > 0L) {
-            cache[url] = StreamSizeState.Ready(formatBytes(estimatedBytes, approximate = true))
+            cache[url] = StreamSizeState.Ready(Formatters.formatApproximateStreamSize(estimatedBytes, approximate = true))
             publishCacheSnapshot()
         }
     }
@@ -124,74 +126,59 @@ internal class StreamSizeProber(
             return@withContext StreamSizeState.Unavailable
         }
         val isHls = stream.format == StreamFormat.HLS || url.contains(".m3u8", ignoreCase = true)
-        if (isHls) {
-            probeHls(stream, episodeDurationMs)
-        } else {
-            probeDirectMp4(stream)
-        }
+        if (isHls) probeHls(stream, episodeDurationMs) else probeDirectMp4(stream)
     }
 
-    private fun probeDirectMp4(stream: StreamSource): StreamSizeState {
+    private suspend fun probeDirectMp4(stream: StreamSource): StreamSizeState {
         val headReq = buildRequest(stream.url, stream.headers).head().build()
-        runCatching {
-            httpClient.newCall(headReq).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    val len = resp.header("Content-Length")?.toLongOrNull()
-                    if (len != null && len > 0L) {
-                        return StreamSizeState.Ready(formatBytes(len, approximate = false))
-                    }
-                }
+        val headLength = suspendRunCatching {
+            httpClient.newCall(headReq).awaitCancellable().use { resp ->
+                if (resp.isSuccessful) resp.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0L } else null
             }
+        }.getOrNull()
+        if (headLength != null) {
+            return StreamSizeState.Ready(Formatters.formatApproximateStreamSize(headLength, approximate = false))
         }
 
-        val rangeReq = buildRequest(stream.url, stream.headers)
-            .get()
-            .header("Range", "bytes=0-0")
-            .build()
-        runCatching {
-            httpClient.newCall(rangeReq).execute().use { resp ->
+        val rangeReq = buildRequest(stream.url, stream.headers).get().header("Range", "bytes=0-0").build()
+        val rangeLength = suspendRunCatching {
+            httpClient.newCall(rangeReq).awaitCancellable().use { resp ->
                 if (resp.isSuccessful || resp.code == 206) {
-                    val contentRange = resp.header("Content-Range")
-                    val total = contentRange?.substringAfterLast('/')?.trim()?.toLongOrNull()
-                    if (total != null && total > 0L) {
-                        return StreamSizeState.Ready(formatBytes(total, approximate = false))
-                    }
-                    val len = resp.header("Content-Length")?.toLongOrNull()
-                    if (len != null && len > 1L) {
-                        return StreamSizeState.Ready(formatBytes(len, approximate = false))
-                    }
+                    resp.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+                        ?: resp.header("Content-Length")?.toLongOrNull()?.takeIf { it > 1L }
+                } else {
+                    null
                 }
             }
+        }.getOrNull()
+        return if (rangeLength != null) {
+            StreamSizeState.Ready(Formatters.formatApproximateStreamSize(rangeLength, approximate = false))
+        } else {
+            StreamSizeState.Unavailable
         }
-        return StreamSizeState.Unavailable
     }
 
-    private fun probeHls(stream: StreamSource, episodeDurationMs: Long): StreamSizeState {
+    private suspend fun probeHls(stream: StreamSource, episodeDurationMs: Long): StreamSizeState {
         val req = buildRequest(stream.url, stream.headers).get().build()
-        val body = runCatching {
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                resp.body?.string()
+        val body = suspendRunCatching {
+            httpClient.newCall(req).awaitCancellable().use { resp ->
+                if (!resp.isSuccessful) null else resp.body?.string()
             }
         }.getOrNull() ?: return StreamSizeState.Unavailable
 
         val lines = body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val streamInfLines = lines.filter { it.startsWith("#EXT-X-STREAM-INF", ignoreCase = true) }
         if (streamInfLines.isNotEmpty()) {
-            val targetHeight = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
-                .find(stream.quality)?.groupValues?.getOrNull(1)?.toIntOrNull()
-
+            val targetHeight = HeightRegex.find(stream.quality)?.groupValues?.getOrNull(1)?.toIntOrNull()
             var bestBandwidth = 0L
             var matchedBandwidth = 0L
             for (line in streamInfLines) {
-                val avgBw = Regex("""AVERAGE-BANDWIDTH=(\d+)""").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                val bw = avgBw ?: Regex("""BANDWIDTH=(\d+)""").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                val avgBw = AvgBandwidthRegex.find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                val bw = avgBw ?: BandwidthRegex.find(line)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
                 if (bw > bestBandwidth) bestBandwidth = bw
                 if (targetHeight != null) {
-                    val resHeight = Regex("""RESOLUTION=\d+x(\d+)""").find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    if (resHeight == targetHeight && bw > matchedBandwidth) {
-                        matchedBandwidth = bw
-                    }
+                    val resHeight = ResolutionRegex.find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    if (resHeight == targetHeight && bw > matchedBandwidth) matchedBandwidth = bw
                 }
             }
             val chosenBw = if (matchedBandwidth > 0L) matchedBandwidth else bestBandwidth
@@ -199,7 +186,7 @@ internal class StreamSizeProber(
                 val durationSec = (episodeDurationMs / 1000.0).takeIf { it > 60.0 } ?: 1440.0
                 val estimatedBytes = ((chosenBw / 8.0) * durationSec).roundToLong()
                 if (estimatedBytes > 0L) {
-                    return StreamSizeState.Ready(formatBytes(estimatedBytes, approximate = true))
+                    return StreamSizeState.Ready(Formatters.formatApproximateStreamSize(estimatedBytes, approximate = true))
                 }
             }
             return StreamSizeState.Unavailable
@@ -207,21 +194,17 @@ internal class StreamSizeProber(
 
         val segmentUris = lines.filter { !it.startsWith("#") }
         if (segmentUris.isNotEmpty()) {
-            val baseUrl = stream.url.toHttpUrlOrNull()
             val sampleRaw = segmentUris[segmentUris.size / 2]
-            val sampleUrl = baseUrl?.resolve(sampleRaw)?.toString() ?: sampleRaw
+            val sampleUrl = stream.url.toHttpUrlOrNull()?.resolve(sampleRaw)?.toString() ?: sampleRaw
             if (sampleUrl.startsWith("http://", ignoreCase = true) || sampleUrl.startsWith("https://", ignoreCase = true)) {
                 val segHeadReq = buildRequest(sampleUrl, stream.headers).head().build()
-                runCatching {
-                    httpClient.newCall(segHeadReq).execute().use { resp ->
-                        if (resp.isSuccessful) {
-                            val segBytes = resp.header("Content-Length")?.toLongOrNull()
-                            if (segBytes != null && segBytes > 0L) {
-                                val estimatedBytes = segBytes * segmentUris.size.toLong()
-                                return StreamSizeState.Ready(formatBytes(estimatedBytes, approximate = true))
-                            }
-                        }
+                val segBytes = suspendRunCatching {
+                    httpClient.newCall(segHeadReq).awaitCancellable().use { resp ->
+                        if (resp.isSuccessful) resp.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0L } else null
                     }
+                }.getOrNull()
+                if (segBytes != null) {
+                    return StreamSizeState.Ready(Formatters.formatApproximateStreamSize(segBytes * segmentUris.size.toLong(), approximate = true))
                 }
             }
         }
@@ -230,21 +213,26 @@ internal class StreamSizeProber(
 
     private fun buildRequest(url: String, headers: Map<String, String>): Request.Builder {
         val builder = Request.Builder().url(url)
-        headers.forEach { (k, v) ->
-            if (k.isNotBlank() && v.isNotBlank()) builder.header(k, v)
-        }
+        headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) builder.header(k, v) }
         return builder
     }
 
-    private fun formatBytes(bytes: Long, approximate: Boolean): String {
-        val prefix = if (approximate) "~" else ""
-        val gb = 1024.0 * 1024.0 * 1024.0
-        val mb = 1024.0 * 1024.0
-        return if (bytes >= 1_073_741_824L) {
-            "$prefix${"%.2f".format(Locale.US, bytes / gb)} GB"
-        } else {
-            val mbVal = (bytes / mb).roundToInt().coerceAtLeast(1)
-            "$prefix$mbVal MB"
-        }
+    private companion object {
+        val HeightRegex = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
+        val AvgBandwidthRegex = Regex("""AVERAGE-BANDWIDTH=(\d+)""")
+        val BandwidthRegex = Regex("""BANDWIDTH=(\d+)""")
+        val ResolutionRegex = Regex("""RESOLUTION=\d+x(\d+)""")
     }
+}
+
+private suspend fun Call.awaitCancellable(): Response = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) {
+            if (cont.isActive) cont.resume(response) else response.close()
+        }
+        override fun onFailure(call: Call, e: IOException) {
+            if (cont.isActive) cont.resumeWithException(e)
+        }
+    })
 }

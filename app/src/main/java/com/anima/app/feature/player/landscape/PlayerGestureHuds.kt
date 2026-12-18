@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anima.app.core.common.Formatters
 import com.anima.app.core.designsystem.theme.AnimaColors
 import com.anima.app.core.playback.PlaybackProgressState
 import kotlinx.coroutines.flow.StateFlow
@@ -49,7 +50,7 @@ internal fun ScrubPreviewHud(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "${formatPlaybackTime(targetMs)} / ${formatPlaybackTime(progress.durationMs)}",
+            text = "${Formatters.formatPlaybackTime(targetMs)} / ${Formatters.formatPlaybackTime(progress.durationMs)}",
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.Bold,
@@ -57,7 +58,7 @@ internal fun ScrubPreviewHud(
             color = AnimaColors.TextPrimary,
         )
         Text(
-            text = "$sign${formatPlaybackTime(abs(deltaMs))}",
+            text = "$sign${Formatters.formatPlaybackTime(abs(deltaMs))}",
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = AnimaColors.TextSecondary,
         )

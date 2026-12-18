@@ -16,7 +16,7 @@ internal object HlsMediaRemuxer {
     fun mapKey(spec: HlsMapSpec): String =
         "${spec.uri}|${spec.byteRange?.offset ?: 0L}:${spec.byteRange?.length ?: -1L}"
 
-    fun segmentFileName(index: Int): String = "seg_%05d.bin".format(index)
+    fun segmentFileName(index: Int): String = "seg_%05d.bin".format(Locale.US, index)
 
     fun concatenateTrackFiles(
         segments: List<HlsSegmentSpec>,

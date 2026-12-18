@@ -3,6 +3,7 @@ package com.anima.app.core.download
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.math.BigInteger
 import com.anima.app.core.playback.StreamSelector
+import java.util.Locale
 
 /**
  * Pure RFC 8216 HLS master/media playlist parser handling demuxed `#EXT-X-MEDIA:TYPE=AUDIO`,
@@ -113,7 +114,7 @@ object HlsPlaylistParser {
         if (groupMatched.isEmpty()) return null
         val targetPrefixes = if (preferEnglish) listOf("en", "eng") else listOf("ja", "jpn", "jp")
         return groupMatched.firstOrNull { ren ->
-            val lang = ren.language.trim().lowercase()
+            val lang = ren.language.trim().lowercase(Locale.ROOT)
             targetPrefixes.any { lang == it || lang.startsWith("$it-") }
         } ?: groupMatched.firstOrNull { it.isDefault } ?: groupMatched.first()
     }
@@ -139,7 +140,7 @@ object HlsPlaylistParser {
 
                 line.startsWith("#EXT-X-KEY:", ignoreCase = true) -> {
                     val attrs = parseAttributes(line.substringAfter(':'))
-                    val method = attrs["METHOD"]?.uppercase().orEmpty()
+                    val method = attrs["METHOD"]?.uppercase(Locale.ROOT).orEmpty()
                     currentKey = if (method == "NONE" || method.isBlank()) {
                         null
                     } else {
@@ -237,7 +238,7 @@ object HlsPlaylistParser {
     private fun parseAttributes(raw: String): Map<String, String> {
         val map = LinkedHashMap<String, String>()
         attrRegex.findAll(raw).forEach { match ->
-            val key = match.groupValues[1].uppercase()
+            val key = match.groupValues[1].uppercase(Locale.ROOT)
             val value = match.groupValues[2].trim().removeSurrounding("\"")
             map[key] = value
         }
